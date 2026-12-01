@@ -115,7 +115,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
 .brand h1 em { font-style: normal; color: var(--gold); }
 .brand p { margin: 0; color: var(--muted); line-height: 1.6; }
 .sect { font-size: 12px; letter-spacing: .12em; color: var(--muted); margin: 0 0 -10px; }
-.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-weight: 600; }
+.tab:hover { background: var(--glass-2); }
+.tab[aria-selected="true"] { background: var(--gold); color: var(--gold-ink); border-color: transparent; }
 @media (max-width: 620px) { .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card { padding: 20px; } }
 .lv {
   text-align: left; padding: 12px 12px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--glass-2);
@@ -125,7 +129,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
 .lv:disabled { opacity: .42; cursor: not-allowed; }
 .lv .n { font-family: var(--f-display); font-size: 22px; color: var(--gold); line-height: 1; }
 .lv .nm { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lv .meta { display: flex; justify-content: space-between; gap: 6px; font-family: var(--f-num); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lv .meta { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; font-family: var(--f-num); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lv .meta .star { color: var(--gold); }
 .ctrls { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 13px; }
 .ctrls span { display: inline-flex; align-items: center; gap: 6px; }
@@ -180,9 +184,12 @@ label.sens input { width: 100%; accent-color: var(--gold); }
   <div class="card">
     <div class="brand">
       <h1>구름 <em>질주</em></h1>
-      <p>구름 위 공중섬을 최대한 빨리 건너가요. 착지하자마자 점프하면 속도가 붙고, 벽을 달리고, 높은 곳은 기어올라요.</p>
+      <p>구름 위 공중섬을 최대한 빨리 건너가요. 파쿠르 10스테이지, 슬라이드 점프 챌린지 10스테이지가 있어요.</p>
     </div>
-    <p class="sect">코스 고르기</p>
+    <div class="tabs" role="tablist" aria-label="모드">
+      <button class="tab" role="tab" id="tab-park" type="button">파쿠르</button>
+      <button class="tab" role="tab" id="tab-slide" type="button">슬라이드 점프 챌린지</button>
+    </div>
     <div class="levels" id="levels"></div>
     <div class="ctrls" id="ctrlsDesk">
       <span><kbd>W A S D</kbd> 이동</span>
@@ -195,7 +202,7 @@ label.sens input { width: 100%; accent-color: var(--gold); }
       <span>왼쪽 드래그 이동</span><span>오른쪽 드래그 시점</span><span>점프 버튼 · 꾹 눌러 기어오르기</span><span>슬라이드 버튼</span>
     </div>
     <div class="foot">
-      <span id="progress">0 / 9 코스 완주</span>
+      <span id="progress">파쿠르 0 / 10 스테이지 완주</span>
       <button class="btn" id="soundBtn">소리 켜짐</button>
     </div>
   </div>
@@ -243,9 +250,21 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = t => { if (t == null) return '—'; const m = Math.floor(t / 60); const s = t - m * 60; return m + ':' + s.toFixed(2).padStart(5, '0'); };
 
 /* ---------- save ---------- */
-const SAVE_KEY = 'cloud-dash-v1';
-let save = { best: {}, done: 0, sens: 2.2, muted: false };
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s === 'object') save = Object.assign(save, s); } catch (e) {}
+const SAVE_KEY = 'cloud-dash-v2';
+let save = { best: {}, done: { park: 0, slide: 0 }, sens: 2.2, muted: false };
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+  if (s && typeof s === 'object') save = Object.assign(save, s);
+  else { // 예전 기록(코스 8개)을 옮겨 와요
+    const o = JSON.parse(localStorage.getItem('cloud-dash-v1'));
+    if (o && typeof o === 'object') {
+      for (let k = 0; k < 8; k++) if (o.best && o.best[k] != null) save.best[k] = o.best[k];
+      save.done.park = Math.min(+o.done || 0, 8);
+      if (o.sens) save.sens = o.sens; save.muted = !!o.muted;
+    }
+  }
+} catch (e) {}
+if (!save.done || typeof save.done !== 'object') save.done = { park: 0, slide: 0 };
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 /* ---------- level builder ---------- */
@@ -262,7 +281,11 @@ function builder() {
   const chain = (z, items) => { for (const [g, x, t, w, l, type = 'n', h = 1.2] of items) z = plat(x, t, z - g, w, l, type, h); return z; };
   const start = () => plat(0, 0, 4, 6, 10, 's', 1.6);
   const M = (ax, amp, spd, ph = 0) => ({ ax, amp, spd, ph });
-  return { boxes, box, plat, wall, chain, start, M };
+  // 분홍 막대(미끄러져서 밑으로), 파란 허들(뛰어넘기), 낮은 터널
+  const bar = (x, top, z, w = 5.4, len = 1, clear = 1.1, hgt = 1.4) => box(x, top + clear + hgt / 2, z - len / 2, w, hgt, len, 'x');
+  const tunnel = (x, top, z, len, w = 5.4) => bar(x, top, z, w, len, 1.1, 1);
+  const hurdle = (x, top, z, w = 4.4, hgt = .8) => box(x, top + hgt / 2, z - .25, w, hgt, .5, 'h');
+  return { boxes, box, plat, wall, chain, start, M, bar, tunnel, hurdle };
 }
 
 const LEVELS = [
@@ -340,20 +363,145 @@ const LEVELS = [
       const z = L.plat(0, 7, -98, 3, 3, 'n', 1.2, M('y', 1.5, 1.4));
       L.chain(z, [[4,0,8,2.5,2.5],[5,0,8,2.5,2.5],[6,0,8,2.5,2.5],[4,0,8.5,6,6,'g']]);
     } },
-  { name: '미끄럼 챌린지', target: 15, hint: 'Shift(또는 C)를 누르면 미끄러져요. 분홍 막대 밑으로 빠져나가고, 미끄러지다 점프하면 훨씬 멀리 날아가요.',
+  { name: '하늘 탑', target: 20, hint: '기어오르고, 벽을 달리고, 패드로 튀어 올라 꼭대기까지 가요.',
     build(L) {
       L.start();
-      // 분홍 막대: 서 있으면 부딪히고, 미끄러지면 밑으로 지나가요.
-      const bar = (z, len = 1, y0 = 1.1, hgt = 1.4) => L.box(0, y0 + hgt / 2, z - len / 2, 5.4, hgt, len, 'x');
-      L.plat(0, 0, -6, 4, 14); bar(-13);
-      L.plat(0, 0, -24, 4, 10); bar(-27); bar(-31);
+      L.plat(0, 2.6, -6, 4, 4, 'n', 4.6);
+      L.plat(0, 2.6, -13, 3, 3);
+      L.wall(2.2, 0, -14, 16, 8);
+      L.plat(0, 2.6, -27, 3, 4);
+      L.plat(0, 5.2, -31, 4, 4, 'n', 4);
+      L.plat(0, 5.2, -35, 3, 5.5, 'b');
+      L.plat(0, 9.7, -42, 4, 5, 'c');
+      L.wall(-2.5, 6, -44, 13, 9); L.wall(2.5, 7, -55, 10, 9); L.wall(-2.5, 8, -63, 10, 9);
+      L.plat(0, 10, -72, 5, 4);
+      L.plat(0, 12.8, -76, 4, 4, 'n', 4);
+      L.chain(-80, [[3,0,12.8,3,3],[4,0,12.8,3,3],[4.5,0,12.8,3,3],[4,0,13.3,6,6,'g']]);
+    } },
+  { name: '하늘 끝', target: 34, hint: '파쿠르 마지막 코스예요. 리듬 점프, 벽 달리기, 움직이는 발판, 벽에서 벽으로까지 다 나와요.',
+    build(L) {
+      const M = L.M;
+      L.chain(L.start(), [[3,0,0,3,3],[4,0,0,3,3],[4.5,0,0,3,3]]);
+      L.wall(2.2, -3, -24, 16, 8);
+      L.plat(0, -.5, -37, 3, 4);
+      L.plat(0, 2.3, -41, 4, 3, 'n', 4);
+      L.plat(0, 2.3, -47, 3.5, 3.5, 'n', 1.2, M('x', 2, 1.2));
+      L.plat(0, 2.3, -52.5, 5, 4.5, 'c');
+      L.plat(0, 2.3, -57, 4, 5.5, 'b');
+      L.plat(0, 7.3, -64, 4, 4);
+      L.wall(-2.5, 3, -65, 13, 9); L.wall(2.5, 3, -76, 10, 9);
+      L.plat(0, 6.5, -85, 5, 4, 'c');
+      L.plat(0, 7, -92, 3, 3, 'n', 1.2, M('y', 1.5, 1.4));
+      L.chain(-95, [[4,0,8,3,3],[4,0,8,2.5,2.5],[5,0,8,2.5,2.5],[6,0,8,2.5,2.5],[4,0,8.5,6,6,'g']]);
+    } },
+
+  /* ---------- 슬라이드 점프 챌린지 ---------- */
+  { name: '미끄럼 입문', target: 10, hint: 'Shift(또는 C)를 누르면 미끄러져요. 분홍 막대는 서서는 못 지나가요. 미끄러져서 밑으로 빠져나가요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -6, 4, 12); L.bar(0, 0, -12);
+      L.plat(0, 0, -21, 4, 12); L.bar(0, 0, -25); L.bar(0, 0, -29);
+      L.plat(0, 0, -36, 4, 6, 'c');
+      L.plat(0, 0, -45, 4, 14); L.bar(0, 0, -48); L.bar(0, 0, -52); L.bar(0, 0, -56);
+      L.plat(0, 0, -62, 6, 6, 'g');
+    } },
+  { name: '넘고 숙이고', target: 13, hint: '파란 허들은 점프로 넘고, 분홍 막대는 미끄러져서 지나가요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -6, 4, 30); L.hurdle(0, 0, -11); L.bar(0, 0, -18); L.hurdle(0, 0, -25); L.bar(0, 0, -32);
+      L.plat(0, 0, -39, 4, 5, 'c');
+      L.plat(0, 0, -47, 4, 24); L.bar(0, 0, -51); L.hurdle(0, 0, -58); L.bar(0, 0, -63);
+      L.plat(0, 0, -74, 6, 6, 'g');
+    } },
+  { name: '슬라이드 점프', target: 11, hint: '발판 끝에서 미끄러지다가 점프하면 훨씬 멀리 날아가요. 넓은 틈은 이렇게 넘어요.',
+    build(L) {
+      L.chain(L.start(), [[3,0,0,4,8],[6,0,0,4,8],[6.5,0,0,4,8,'c'],[6.5,0,0,4,6],[7,0,0,3,6],[7,0,0,6,6,'g']]);
+    } },
+  { name: '분홍 터널', target: 14, hint: '낮은 터널은 미끄러진 채로 지나가요. 터널 안에서는 슬라이드가 끊기지 않아요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -6, 4, 16); L.tunnel(0, 0, -10, 8);
+      L.plat(0, 0, -25, 4, 6);
+      L.plat(0, 0, -37, 4, 5, 'c');
+      L.plat(0, 0, -42, 4, 13); L.tunnel(0, 0, -45, 8);
+      L.plat(0, 0, -61.5, 4, 14); L.tunnel(0, 0, -63, 6); L.bar(0, 0, -71);
+      L.plat(0, 0, -81.5, 6, 6, 'g');
+    } },
+  { name: '미끄럼 챌린지', target: 13, hint: '막대, 터널, 슬라이드 점프가 섞여 있어요. 착지할 때 Shift를 누르고 있으면 바로 미끄러져요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -6, 4, 14); L.bar(0, 0, -13);
+      L.plat(0, 0, -24, 4, 10); L.bar(0, 0, -27); L.bar(0, 0, -31);
       L.plat(0, 0, -40, 4, 9, 'c');
-      L.plat(0, 0, -49, 4, 16); bar(-52, 10, 1.1, 1);
+      L.plat(0, 0, -49, 4, 16); L.tunnel(0, 0, -52, 10);
       L.plat(0, 0, -71, 3, 5);
-      L.plat(0, 0, -82, 4, 10); bar(-88.5);
+      L.plat(0, 0, -82, 4, 10); L.bar(0, 0, -88.5);
       L.plat(0, 0, -98.5, 6, 6, 'g');
     } },
+  { name: '지그재그', target: 12, hint: '발판이 좌우로 엇갈려 있어요. 방향을 틀면서 미끄러지고 뛰어요.',
+    build(L) {
+      L.start();
+      L.plat(1.5, 0, -9, 3.5, 10); L.bar(1.5, 0, -14, 4);
+      L.plat(-1.5, 0, -22.5, 3.5, 10); L.bar(-1.5, 0, -27, 4);
+      L.plat(1.5, 0, -38.5, 3.5, 6, 'c');
+      L.plat(-1.5, 0, -48, 3.5, 12); L.bar(-1.5, 0, -51, 4); L.bar(-1.5, 0, -55, 4);
+      L.plat(1.5, 0, -66, 3.5, 8); L.bar(1.5, 0, -69, 4);
+      L.plat(0, 0, -80, 6, 6, 'g');
+    } },
+  { name: '연속 돌파', target: 15, hint: '막대 밑을 지나 그대로 끝에서 슬라이드 점프! 착지하면서 다시 미끄러져요.',
+    build(L) {
+      let z = L.plat(0, 0, L.start() - 3, 4, 7); L.bar(0, 0, -13);
+      for (let k = 0; k < 5; k++) {
+        const z0 = z - 6;
+        if (k === 2) { z = L.plat(0, 0, z0, 4, 6, 'c'); continue; }
+        z = L.plat(0, 0, z0, 4, 7); L.bar(0, 0, z0 - 4.5);
+      }
+      L.plat(0, 0, z - 6, 6, 6, 'g');
+    } },
+  { name: '통통 미끄럼', target: 18, hint: '패드로 튀어 올라 높은 곳에서도 미끄러져요. 내려갈 때는 높이를 이용해 멀리 날아요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -9, 3, 3, 'b');
+      L.plat(0, 4.5, -16, 4, 10); L.bar(0, 4.5, -21);
+      L.plat(0, 4.5, -29, 3, 3, 'b');
+      L.plat(0, 9, -36, 4, 6, 'c');
+      L.plat(0, 9, -48, 4, 10); L.bar(0, 9, -52); L.bar(0, 9, -55);
+      L.plat(0, 6, -61, 4, 4);
+      L.plat(0, 4, -71.5, 4, 4);
+      L.plat(0, 4, -81.5, 6, 6, 'g');
+    } },
+  { name: '벽 타고 미끄럼', target: 13, hint: '벽을 달려 내려오자마자 미끄러져요. Shift를 미리 누르고 있으면 착지와 동시에 미끄러져요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -9, 3, 6);
+      L.wall(2.2, -2, -12, 17, 7);
+      L.plat(0, 0, -27, 4, 10); L.bar(0, 0, -32);
+      L.plat(0, 0, -43, 4, 6, 'c');
+      L.plat(0, 0, -52, 3, 6);
+      L.wall(-2.2, -3, -55, 17, 8);
+      L.plat(0, -.5, -70, 4, 14); L.tunnel(0, -.5, -75, 5);
+      L.plat(0, 0, -90.5, 6, 6, 'g');
+    } },
+  { name: '최종 챌린지', target: 26, hint: '슬라이드 점프 챌린지의 마지막이에요. 허들, 막대, 터널, 벽, 패드가 모두 나와요.',
+    build(L) {
+      L.start();
+      L.plat(0, 0, -6, 4, 12); L.hurdle(0, 0, -9); L.bar(0, 0, -15);
+      L.plat(0, 0, -24, 3, 5);
+      L.plat(0, 0, -35, 4, 12); L.tunnel(0, 0, -38, 6);
+      L.plat(0, 0, -50, 4, 5, 'c');
+      L.plat(0, 0, -58, 3, 6);
+      L.wall(2.2, -2, -61, 16, 7);
+      L.plat(0, 0, -75, 4, 10); L.bar(0, 0, -80);
+      L.plat(0, 0, -91.5, 4, 4, 'c');
+      L.plat(0, 0, -98.5, 3, 3, 'b');
+      L.plat(0, 4.5, -105.5, 4, 10); L.bar(0, 4.5, -109); L.bar(0, 4.5, -112);
+      L.plat(0, 4.5, -122, 6, 6, 'g');
+    } },
 ];
+LEVELS.forEach((lv, i) => { lv.mode = i < 10 ? 'park' : 'slide'; });
+const MODE_START = { park: 0, slide: 10 };
+const MODE_NAME = { park: '파쿠르', slide: '슬라이드 점프 챌린지' };
+const inMode = i => i - MODE_START[LEVELS[i].mode];
 
 /* ---------- three.js scene ---------- */
 const canvas = $('c');
@@ -395,6 +543,7 @@ const MAT = {
   bTop: mat(0xff9a4d, .45), bSide: mat(0xe9793b, .12),
   cTop: mat(0x9fe6bb, .12), cOn: mat(0x8ff5be, .55),
   gTop: mat(0xffd166, .5),
+  hTop: mat(0x9fb2ff, .25), hSide: mat(0x6f86f0, .15),
   rock: mat(0xc9a59a), rock2: mat(0xb18d8c),
 };
 const stripeCanvas = (() => {
@@ -441,8 +590,8 @@ function buildLevel(i) {
       const bm = new THREE.MeshStandardMaterial({ map: t, roughness: .6, flatShading: true, emissive: new THREE.Color(0xff6f81).multiplyScalar(.25) });
       bm.userData.own = true; mats = bm;
     } else {
-      const top = b.type === 'b' ? MAT.bTop : b.type === 'c' ? MAT.cTop : b.type === 'g' ? MAT.gTop : MAT.top;
-      const side = b.type === 'b' ? MAT.bSide : MAT.side;
+      const top = b.type === 'h' ? MAT.hTop : b.type === 'b' ? MAT.bTop : b.type === 'c' ? MAT.cTop : b.type === 'g' ? MAT.gTop : MAT.top;
+      const side = b.type === 'b' ? MAT.bSide : b.type === 'h' ? MAT.hSide : MAT.side;
       mats = [side, side, top, MAT.under, side, side];
     }
     const mesh = new THREE.Mesh(geo, mats);
@@ -452,7 +601,7 @@ function buildLevel(i) {
     if (b.type !== 'w' && b.type !== 'x') {
       minTop = Math.min(minTop, top);
       courseMinZ = Math.min(courseMinZ, b.z - b.hd);
-      if (h <= 1.7) { // 떠 있는 섬처럼 밑에 바위를 달아요
+      if (h <= 1.7 && b.type !== 'h') { // 떠 있는 섬처럼 밑에 바위를 달아요
         const r = Math.min(w, d) * .58, ch = Math.min(w, d) * .9 + 1.2;
         const rock = new THREE.Mesh(new THREE.ConeGeometry(r, ch, 7, 1), Math.random() < .5 ? MAT.rock : MAT.rock2);
         rock.rotation.x = Math.PI; rock.rotation.y = Math.random() * Math.PI;
@@ -501,7 +650,7 @@ function buildLevel(i) {
 }
 
 /* ---------- game state ---------- */
-const G = { eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
+const G = { menuMode: 'park', eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
 const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
 const R = .3, H_STAND = 1.7, H_SLIDE = .9;
 const GRAV = 30, JUMP = 10.5, BOUNCE = 19.5, WALL_G = 4, WALL_MAX = 1.8;
@@ -626,7 +775,7 @@ function step(dt) {
       const fromSlide = P.slide !== null;
       P.vel.y = JUMP; P.grounded = false; P.ground = null; P.coyote = 9; P.jumpBuf = 9;
       if (fromSlide) {
-        const s = Math.hypot(P.vel.x, P.vel.z) || 1, ns = Math.min(17, s + 2.5);
+        const s = Math.hypot(P.vel.x, P.vel.z) || 1, ns = Math.max(s, Math.min(14, s + 2.5));
         P.vel.x *= ns / s; P.vel.z *= ns / s; P.slide = null; P.lastSlide = 0;
         P.mom = Math.min(1, P.mom + .15); P.combo = 0; flash('슬라이드 점프!'); SFX.perfect(3);
       } else if (perfect) { P.mom = Math.min(1, P.mom + .2); P.combo++; flash(P.combo > 1 ? '완벽! ×' + P.combo : '완벽!'); SFX.perfect(Math.min(P.combo, 8)); }
@@ -640,17 +789,19 @@ function step(dt) {
   }
   // 슬라이드
   const vh0 = Math.hypot(P.vel.x, P.vel.z);
-  if (P.slide === null && P.grounded && (P.slideBuf < .2 || (slideHeld() && P.sinceLand < .05 && P.lastAir > .2)) && vh0 > 4) {
-    const boost = P.lastSlide > .6, ns = boost ? Math.min(16, Math.max(vh0 + 3, 10.5)) : vh0;
+  if (P.slide === null && P.grounded && (P.slideBuf < .2 || (slideHeld() && P.sinceLand < .1 && P.lastAir > .2)) && vh0 > 4) {
+    const boost = P.lastSlide > .6, ns = boost ? Math.max(vh0, Math.min(13, Math.max(vh0 + 2.5, 10.5))) : vh0;
     P.vel.x *= ns / vh0; P.vel.z *= ns / vh0;
     P.slide = 0; P.slideBuf = 9; P.lastSlide = 0; P.h = H_SLIDE; SFX.slide();
+  } else if (P.slide === null && slideHeld() && !P.wall) {
+    P.h = H_SLIDE; // 느릴 때나 공중에서는 몸을 웅크려요
   } else if (P.slide !== null) {
     P.slide += dt;
     const under = anyOverlap(P.pos.x, P.pos.y, P.pos.z, H_STAND); // 천장 밑에서는 계속 미끄러지고, 빠져나와서도 조금 더 미끄러져요
     if (under) P.slide = Math.min(P.slide, .75);
     if ((!under && (P.slide > 1.2 || (P.slide > .45 && !slideHeld()))) || vh0 < 3.5 || (!P.grounded && P.coyote > .15)) { P.slide = null; P.lastSlide = 0; }
   }
-  if (P.slide === null && P.h < H_STAND && !(P.grounded && slideHeld()) && !anyOverlap(P.pos.x, P.pos.y, P.pos.z, H_STAND)) P.h = H_STAND;
+  if (P.slide === null && P.h < H_STAND && !slideHeld() && !anyOverlap(P.pos.x, P.pos.y, P.pos.z, H_STAND)) P.h = H_STAND;
 
   if (!P.grounded && !P.wall && P.slide === null && inp.len > .1 && (jumpHeld() || P.pressT < .45) && tryMantle(inp)) return;
 
@@ -663,7 +814,7 @@ function step(dt) {
   } else if (P.grounded && P.slide !== null) {
     const s = Math.hypot(P.vel.x, P.vel.z) || 1, ns = Math.max(0, s - 2 * dt);
     let dx = P.vel.x / s, dz = P.vel.z / s;
-    if (inp.len > .1) { dx += inp.x * 1.5 * dt; dz += inp.z * 1.5 * dt; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+    if (inp.len > .1) { dx += inp.x * 4 * dt; dz += inp.z * 4 * dt; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
     P.vel.x = dx * ns; P.vel.z = dz * ns;
   } else if (P.grounded) {
     const cm = P.h < H_STAND ? Math.min(ms, 4) : ms;
@@ -742,7 +893,7 @@ function startLevel(i) {
   Object.assign(G, { state: 'play', timer: 0, simT: 0, started: false, finished: false, falls: 0, top: 0, respawn: null, cp: null });
   respawn(false);
   const lv = LEVELS[i];
-  $('hudNum').textContent = i + 1; $('hudName').textContent = lv.name;
+  $('hudNum').textContent = (lv.mode === 'slide' ? 'S' : '') + (inMode(i) + 1); $('hudName').textContent = lv.name;
   $('hudBest').textContent = fmt(save.best[i]); $('hudTgt').textContent = '목표 ' + fmt(lv.target);
   showOnly(null); $('hud').hidden = false; $('touch').hidden = !isTouch;
   toast(isTouch ? touchHint(lv.hint) : lv.hint, 5);
@@ -755,9 +906,10 @@ function finish() {
   const t = G.timer, i = G.level, prev = save.best[i];
   const isNew = prev == null || t < prev;
   if (isNew) save.best[i] = t;
-  save.done = Math.max(save.done, i + 1); persist();
+  const mode = LEVELS[i].mode, last9 = inMode(i) === 9;
+  save.done[mode] = Math.max(save.done[mode] || 0, inMode(i) + 1); persist();
   SFX.goal(); unlockPointer();
-  $('doneTitle').textContent = i === LEVELS.length - 1 ? '모든 섬을 건넜어요!' : '도착!';
+  $('doneTitle').textContent = last9 ? (mode === 'park' ? '모든 섬을 건넜어요!' : '챌린지 완료!') : '도착!';
   $('doneTime').textContent = fmt(t);
   $('doneBest').textContent = fmt(save.best[i]);
   $('doneTgt').textContent = fmt(LEVELS[i].target);
@@ -768,7 +920,7 @@ function finish() {
   if (t <= LEVELS[i].target) badges.push('<span class="badge gold">★ 목표 달성</span>');
   if (G.falls === 0) badges.push('<span class="badge">한 번도 안 떨어짐</span>');
   $('doneBadges').innerHTML = badges.join('');
-  $('nextBtn').hidden = i >= LEVELS.length - 1;
+  $('nextBtn').hidden = last9;
   $('touch').hidden = true;
   setTimeout(() => { if (G.state === 'done') { showOnly('done'); ($('nextBtn').hidden ? $('againBtn') : $('nextBtn')).focus(); } }, 650);
 }
@@ -778,6 +930,7 @@ function pauseGame() {
 }
 function resumeGame() { G.state = 'play'; showOnly(null); last = performance.now(); lockPointer(); }
 function toMenu() {
+  G.menuMode = LEVELS[G.level].mode;
   G.state = 'menu'; unlockPointer(); $('hud').hidden = true; $('touch').hidden = true;
   renderMenu(); showOnly('menu');
 }
@@ -785,17 +938,20 @@ function showOnly(id) { for (const o of ['menu', 'pause', 'done']) $(o).hidden =
 
 function renderMenu() {
   const wrap = $('levels'); wrap.innerHTML = '';
+  const mode = G.menuMode;
+  for (const t of ['park', 'slide']) $('tab-' + t).setAttribute('aria-selected', String(t === mode));
   LEVELS.forEach((lv, i) => {
+    if (lv.mode !== mode) return;
     const b = document.createElement('button'); b.className = 'lv'; b.type = 'button'; b.id = 'lv' + i;
-    const locked = i > save.done; b.disabled = locked;
+    const locked = inMode(i) > (save.done[mode] || 0); b.disabled = locked;
     const best = save.best[i];
     const star = best != null && best <= lv.target;
-    b.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="nm"></span><span class="meta"><span>' + (locked ? '잠김' : fmt(best)) + '</span><span class="' + (star ? 'star' : '') + '">' + (star ? '★ ' : '목표 ') + fmt(lv.target) + '</span></span>';
+    b.innerHTML = '<span class="n">' + (mode === 'slide' ? 'S' : '') + (inMode(i) + 1) + '</span><span class="nm"></span><span class="meta"><span>' + (locked ? '잠김' : fmt(best)) + '</span><span class="' + (star ? 'star' : '') + '">' + (star ? '★ ' : '목표 ') + fmt(lv.target) + '</span></span>';
     b.querySelector('.nm').textContent = lv.name;
     b.addEventListener('click', () => startLevel(i));
     wrap.appendChild(b);
   });
-  $('progress').textContent = Math.min(save.done, LEVELS.length) + ' / ' + LEVELS.length + ' 코스 완주';
+  $('progress').textContent = MODE_NAME[mode] + ' ' + Math.min(save.done[mode] || 0, 10) + ' / 10 스테이지 완주';
   $('soundBtn').textContent = save.muted ? '소리 꺼짐' : '소리 켜짐';
   $('ctrlsDesk').hidden = isTouch; $('ctrlsTouch').hidden = !isTouch;
 }
@@ -872,7 +1028,7 @@ window.addEventListener('keydown', e => {
     keys.add(e.code);
   } else if (G.state === 'done') {
     if (e.code === 'KeyR') startLevel(G.level);
-    else if (e.code === 'Enter' && G.level < LEVELS.length - 1) { e.preventDefault(); startLevel(G.level + 1); }
+    else if (e.code === 'Enter' && inMode(G.level) < 9) { e.preventDefault(); startLevel(G.level + 1); }
   } else if (G.state === 'pause') {
     if (e.code === 'KeyR') startLevel(G.level);
   }
@@ -887,6 +1043,7 @@ $('toMenuBtn').addEventListener('click', toMenu);
 $('nextBtn').addEventListener('click', () => startLevel(G.level + 1));
 $('againBtn').addEventListener('click', () => startLevel(G.level));
 $('doneMenuBtn').addEventListener('click', toMenu);
+for (const t of ['park', 'slide']) $('tab-' + t).addEventListener('click', () => { G.menuMode = t; renderMenu(); });
 $('soundBtn').addEventListener('click', () => { save.muted = !save.muted; persist(); ensureAudio(); renderMenu(); });
 const sens = $('sens'); sens.value = save.sens;
 sens.addEventListener('input', () => { save.sens = parseFloat(sens.value); persist(); });
