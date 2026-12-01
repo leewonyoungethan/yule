@@ -90,7 +90,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outl
   right: calc(max(16px, env(safe-area-inset-right, 0px)) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
   background: rgba(255, 209, 102, .85); color: var(--gold-ink); border: 0; font-family: var(--f-display); font-size: 20px;
 }
-#jumpBtn:active { transform: scale(.94); }
+#jumpBtn:active, #slideBtn:active { transform: scale(.94); }
+#slideBtn {
+  pointer-events: auto; position: absolute; width: 72px; height: 72px; border-radius: 50%; touch-action: none;
+  right: calc(max(16px, env(safe-area-inset-right, 0px)) + 112px); bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  background: rgba(255, 122, 138, .85); color: #3a0710; border: 0; font-family: var(--f-display); font-size: 15px;
+}
 
 /* ---------- overlays ---------- */
 .overlay {
@@ -168,6 +173,7 @@ label.sens input { width: 100%; accent-color: var(--gold); }
 <div id="touch" hidden>
   <div id="stick"><i id="knob"></i></div>
   <button id="jumpBtn" aria-label="점프">점프</button>
+  <button id="slideBtn" aria-label="슬라이드">슬라이드</button>
 </div>
 
 <div id="menu" class="overlay">
@@ -182,13 +188,14 @@ label.sens input { width: 100%; accent-color: var(--gold); }
       <span><kbd>W A S D</kbd> 이동</span>
       <span><kbd>Space</kbd> 점프 · 꾹 눌러 기어오르기</span>
       <span><kbd>마우스</kbd> 시점</span>
+      <span><kbd>Shift</kbd> 슬라이드</span>
       <span><kbd>R</kbd> 다시</span>
     </div>
     <div class="ctrls" id="ctrlsTouch" hidden>
-      <span>왼쪽 드래그 이동</span><span>오른쪽 드래그 시점</span><span>점프 버튼 · 꾹 눌러 기어오르기</span>
+      <span>왼쪽 드래그 이동</span><span>오른쪽 드래그 시점</span><span>점프 버튼 · 꾹 눌러 기어오르기</span><span>슬라이드 버튼</span>
     </div>
     <div class="foot">
-      <span id="progress">0 / 8 코스 완주</span>
+      <span id="progress">0 / 9 코스 완주</span>
       <button class="btn" id="soundBtn">소리 켜짐</button>
     </div>
   </div>
@@ -333,6 +340,19 @@ const LEVELS = [
       const z = L.plat(0, 7, -98, 3, 3, 'n', 1.2, M('y', 1.5, 1.4));
       L.chain(z, [[4,0,8,2.5,2.5],[5,0,8,2.5,2.5],[6,0,8,2.5,2.5],[4,0,8.5,6,6,'g']]);
     } },
+  { name: '미끄럼 챌린지', target: 15, hint: 'Shift(또는 C)를 누르면 미끄러져요. 분홍 막대 밑으로 빠져나가고, 미끄러지다 점프하면 훨씬 멀리 날아가요.',
+    build(L) {
+      L.start();
+      // 분홍 막대: 서 있으면 부딪히고, 미끄러지면 밑으로 지나가요.
+      const bar = (z, len = 1, y0 = 1.1, hgt = 1.4) => L.box(0, y0 + hgt / 2, z - len / 2, 5.4, hgt, len, 'x');
+      L.plat(0, 0, -6, 4, 14); bar(-13);
+      L.plat(0, 0, -24, 4, 10); bar(-27); bar(-31);
+      L.plat(0, 0, -40, 4, 9, 'c');
+      L.plat(0, 0, -49, 4, 16); bar(-52, 10, 1.1, 1);
+      L.plat(0, 0, -71, 3, 5);
+      L.plat(0, 0, -82, 4, 10); bar(-88.5);
+      L.plat(0, 0, -98.5, 6, 6, 'g');
+    } },
 ];
 
 /* ---------- three.js scene ---------- */
@@ -384,6 +404,12 @@ const stripeCanvas = (() => {
   for (let i = -64; i < 128; i += 21) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 9, 64); x.lineTo(i + 41, 0); x.lineTo(i + 32, 0); x.closePath(); x.fill(); }
   return c;
 })();
+const barCanvas = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#ff6f81'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#ffd1d7';
+  for (let i = -64; i < 128; i += 32) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 14, 64); x.lineTo(i + 46, 0); x.lineTo(i + 32, 0); x.closePath(); x.fill(); }
+  return c;
+})();
 const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe3d6, emissiveIntensity: .3, flatShading: true });
 const cloudGeo = new THREE.IcosahedronGeometry(1, 1);
 
@@ -410,6 +436,10 @@ function buildLevel(i) {
       const wm = new THREE.MeshStandardMaterial({ map: t, roughness: .7, flatShading: true, emissive: new THREE.Color(0x2aa9a3).multiplyScalar(.18) });
       wm.userData.own = true;
       mats = [wm, wm, MAT.wallTop, MAT.wallTop, MAT.wallTop, MAT.wallTop];
+    } else if (b.type === 'x') {
+      const t = new THREE.CanvasTexture(barCanvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 1.4, 1);
+      const bm = new THREE.MeshStandardMaterial({ map: t, roughness: .6, flatShading: true, emissive: new THREE.Color(0xff6f81).multiplyScalar(.25) });
+      bm.userData.own = true; mats = bm;
     } else {
       const top = b.type === 'b' ? MAT.bTop : b.type === 'c' ? MAT.cTop : b.type === 'g' ? MAT.gTop : MAT.top;
       const side = b.type === 'b' ? MAT.bSide : MAT.side;
@@ -419,7 +449,7 @@ function buildLevel(i) {
     mesh.position.set(b.x, b.y, b.z); mesh.castShadow = true; mesh.receiveShadow = true;
     b.mesh = mesh; levelGroup.add(mesh);
     const top = b.y + b.hh;
-    if (b.type !== 'w') {
+    if (b.type !== 'w' && b.type !== 'x') {
       minTop = Math.min(minTop, top);
       courseMinZ = Math.min(courseMinZ, b.z - b.hd);
       if (h <= 1.7) { // 떠 있는 섬처럼 밑에 바위를 달아요
@@ -471,14 +501,14 @@ function buildLevel(i) {
 }
 
 /* ---------- game state ---------- */
-const G = { state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
-const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
-const R = .3, H = 1.7, EYE = 1.55;
+const G = { eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
+const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
+const R = .3, H_STAND = 1.7, H_SLIDE = .9;
 const GRAV = 30, JUMP = 10.5, BOUNCE = 19.5, WALL_G = 4, WALL_MAX = 1.8;
 
 const keys = new Set();
-let jumpEdge = false;
-const touch = { mx: 0, mz: 0, stickId: null, sx: 0, sy: 0, lookId: null, lx: 0, ly: 0, jump: false };
+let jumpEdge = false, slideEdge = false;
+const touch = { mx: 0, mz: 0, stickId: null, sx: 0, sy: 0, lookId: null, lx: 0, ly: 0, jump: false, slide: false };
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 /* ---------- sound ---------- */
@@ -502,12 +532,13 @@ const SFX = {
   fall: () => tone(400, .5, 'sine', .08, .3),
   goal: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, .3, 'triangle', .1, 0, i * .09)); },
   climb: () => tone(260, .1, 'triangle', .06, 1.4),
+  slide: () => tone(900, .3, 'sawtooth', .025, .35),
 };
 
 /* ---------- physics ---------- */
-const overlapH = (b, x, y, z) => x + R > b.x - b.hw && x - R < b.x + b.hw && y + H > b.y - b.hh + .02 && y < b.y + b.hh - .02 && z + R > b.z - b.hd && z - R < b.z + b.hd;
-const overlapY = (b, x, y, z) => x + R > b.x - b.hw && x - R < b.x + b.hw && y + H > b.y - b.hh && y < b.y + b.hh && z + R > b.z - b.hd && z - R < b.z + b.hd;
-const anyOverlap = (x, y, z) => boxes.some(b => overlapY(b, x, y, z));
+const overlapH = (b, x, y, z, H = P.h) => x + R > b.x - b.hw && x - R < b.x + b.hw && y + H > b.y - b.hh + .02 && y < b.y + b.hh - .02 && z + R > b.z - b.hd && z - R < b.z + b.hd;
+const overlapY = (b, x, y, z, H = P.h) => x + R > b.x - b.hw && x - R < b.x + b.hw && y + H > b.y - b.hh && y < b.y + b.hh && z + R > b.z - b.hd && z - R < b.z + b.hd;
+const anyOverlap = (x, y, z, H = P.h) => boxes.some(b => overlapY(b, x, y, z, H));
 
 function readInput() {
   const k = c => keys.has(c) ? 1 : 0;
@@ -518,6 +549,7 @@ function readInput() {
   return { x: ix * cy - iz * sy, z: -ix * sy - iz * cy, len: l, fwd: iz > .3 };
 }
 const jumpHeld = () => keys.has('Space') || touch.jump;
+const slideHeld = () => keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC') || touch.slide;
 
 function approach(tx, tz, a) {
   const dx = tx - P.vel.x, dz = tz - P.vel.z, d = Math.hypot(dx, dz);
@@ -570,6 +602,8 @@ function step(dt) {
 
   const inp = readInput();
   if (jumpEdge) { P.jumpBuf = 0; P.pressT = 0; jumpEdge = false; } else { P.jumpBuf += dt; P.pressT += dt; }
+  if (slideEdge) { P.slideBuf = 0; slideEdge = false; } else P.slideBuf += dt;
+  P.lastSlide += dt;
   if (!G.started && (inp.len > .1 || P.jumpBuf === 0)) G.started = true;
   if (G.started && !G.finished) G.timer += dt;
   P.sinceLand += dt; P.wallCool -= dt;
@@ -589,8 +623,13 @@ function step(dt) {
   if (P.jumpBuf < .15) {
     if (P.grounded || P.coyote < .1) {
       const perfect = P.sinceLand < .13 && P.lastAir > .3 && P.grounded;
+      const fromSlide = P.slide !== null;
       P.vel.y = JUMP; P.grounded = false; P.ground = null; P.coyote = 9; P.jumpBuf = 9;
-      if (perfect) { P.mom = Math.min(1, P.mom + .2); P.combo++; flash(P.combo > 1 ? '완벽! ×' + P.combo : '완벽!'); SFX.perfect(Math.min(P.combo, 8)); }
+      if (fromSlide) {
+        const s = Math.hypot(P.vel.x, P.vel.z) || 1, ns = Math.min(17, s + 2.5);
+        P.vel.x *= ns / s; P.vel.z *= ns / s; P.slide = null; P.lastSlide = 0;
+        P.mom = Math.min(1, P.mom + .15); P.combo = 0; flash('슬라이드 점프!'); SFX.perfect(3);
+      } else if (perfect) { P.mom = Math.min(1, P.mom + .2); P.combo++; flash(P.combo > 1 ? '완벽! ×' + P.combo : '완벽!'); SFX.perfect(Math.min(P.combo, 8)); }
       else { P.combo = 0; SFX.jump(); }
     } else if (P.wall) {
       const w = P.wall;
@@ -599,7 +638,21 @@ function step(dt) {
       P.mom = Math.min(1, P.mom + .12); SFX.jump();
     }
   }
-  if (!P.grounded && !P.wall && inp.len > .1 && (jumpHeld() || P.pressT < .45) && tryMantle(inp)) return;
+  // 슬라이드
+  const vh0 = Math.hypot(P.vel.x, P.vel.z);
+  if (P.slide === null && P.grounded && (P.slideBuf < .2 || (slideHeld() && P.sinceLand < .05 && P.lastAir > .2)) && vh0 > 4) {
+    const boost = P.lastSlide > .6, ns = boost ? Math.min(16, Math.max(vh0 + 3, 10.5)) : vh0;
+    P.vel.x *= ns / vh0; P.vel.z *= ns / vh0;
+    P.slide = 0; P.slideBuf = 9; P.lastSlide = 0; P.h = H_SLIDE; SFX.slide();
+  } else if (P.slide !== null) {
+    P.slide += dt;
+    const under = anyOverlap(P.pos.x, P.pos.y, P.pos.z, H_STAND); // 천장 밑에서는 계속 미끄러지고, 빠져나와서도 조금 더 미끄러져요
+    if (under) P.slide = Math.min(P.slide, .75);
+    if ((!under && (P.slide > 1.2 || (P.slide > .45 && !slideHeld()))) || vh0 < 3.5 || (!P.grounded && P.coyote > .15)) { P.slide = null; P.lastSlide = 0; }
+  }
+  if (P.slide === null && P.h < H_STAND && !(P.grounded && slideHeld()) && !anyOverlap(P.pos.x, P.pos.y, P.pos.z, H_STAND)) P.h = H_STAND;
+
+  if (!P.grounded && !P.wall && P.slide === null && inp.len > .1 && (jumpHeld() || P.pressT < .45) && tryMantle(inp)) return;
 
   // 수평 이동
   if (P.wall) {
@@ -607,8 +660,14 @@ function step(dt) {
     const ax = P.vel.x - vn * n.nx, az = P.vel.z - vn * n.nz, al = Math.hypot(ax, az) || 1;
     const s = Math.max(al, ms, 9);
     P.vel.x = ax / al * s - n.nx * .5; P.vel.z = az / al * s - n.nz * .5;
+  } else if (P.grounded && P.slide !== null) {
+    const s = Math.hypot(P.vel.x, P.vel.z) || 1, ns = Math.max(0, s - 2 * dt);
+    let dx = P.vel.x / s, dz = P.vel.z / s;
+    if (inp.len > .1) { dx += inp.x * 1.5 * dt; dz += inp.z * 1.5 * dt; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+    P.vel.x = dx * ns; P.vel.z = dz * ns;
   } else if (P.grounded) {
-    approach(inp.x * ms, inp.z * ms, (inp.len > .1 ? 60 : 45) * dt);
+    const cm = P.h < H_STAND ? Math.min(ms, 4) : ms;
+    approach(inp.x * cm, inp.z * cm, (inp.len > .1 ? 60 : 45) * dt);
   } else if (inp.len > .1) {
     const cap = Math.max(ms, Math.hypot(P.vel.x, P.vel.z));
     approach(inp.x * cap, inp.z * cap, 16 * dt);
@@ -630,8 +689,8 @@ function step(dt) {
   P.pos.y += P.vel.y * dt;
   P.grounded = false; let land = null;
   for (const b of boxes) if (overlapY(b, P.pos.x, P.pos.y, P.pos.z)) {
-    if (P.pos.y + H / 2 > b.y) { P.pos.y = b.y + b.hh; if (P.vel.y < 0) P.vel.y = 0; land = b; }
-    else { P.pos.y = b.y - b.hh - H - 1e-4; if (P.vel.y > 0) P.vel.y = 0; }
+    if (P.pos.y + P.h / 2 > b.y) { P.pos.y = b.y + b.hh; if (P.vel.y < 0) P.vel.y = 0; land = b; }
+    else { P.pos.y = b.y - b.hh - P.h - 1e-4; if (P.vel.y > 0) P.vel.y = 0; }
   }
   if (land) {
     if (land.type === 'b') { P.vel.y = BOUNCE; P.wall = null; flash('통!'); SFX.bounce(); }
@@ -671,7 +730,7 @@ function respawn(fell) {
   const r = G.respawn || spawn;
   P.pos.set(r.x, r.y + .01, r.z); P.vel.set(0, 0, 0);
   P.mom = 0; P.wall = null; P.mantle = null; P.grounded = false; P.ground = null; P.combo = 0;
-  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9;
+  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9; P.slide = null; P.slideBuf = 9; P.lastSlide = 9; P.h = H_STAND;
   G.yaw = r.yaw; G.pitch = -0.08;
   if (fell) { G.falls++; SFX.fall(); flash('으악!'); }
 }
@@ -793,17 +852,21 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-function resetTouch() { touch.stickId = touch.lookId = null; touch.mx = touch.mz = 0; touch.jump = false; $('knob').style.transform = ''; }
+function resetTouch() { touch.stickId = touch.lookId = null; touch.mx = touch.mz = 0; touch.jump = false; touch.slide = false; $('knob').style.transform = ''; }
 const jb = $('jumpBtn');
 jb.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); jumpEdge = true; touch.jump = true; });
 jb.addEventListener('pointerup', () => { touch.jump = false; });
 jb.addEventListener('pointercancel', () => { touch.jump = false; });
 jb.addEventListener('pointerleave', () => { touch.jump = false; });
+const sb = $('slideBtn');
+sb.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); slideEdge = true; touch.slide = true; });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sb.addEventListener(ev, () => { touch.slide = false; });
 
 window.addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && G.state === 'play') e.preventDefault();
   if (G.state === 'play') {
     if (e.code === 'Space' && !e.repeat) jumpEdge = true;
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') && !e.repeat) slideEdge = true;
     if (e.code === 'KeyR' && !e.repeat) { startLevel(G.level); return; }
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (!G.locked) pauseGame(); return; }
     keys.add(e.code);
@@ -857,9 +920,10 @@ function frame(now) {
     let rollT = 0;
     if (P.wall) { const rx = Math.cos(G.yaw), rz = -Math.sin(G.yaw); rollT = -(P.wall.nx * rx + P.wall.nz * rz) * .16; }
     G.roll += (rollT - G.roll) * Math.min(1, dt * 8);
-    camera.position.set(P.pos.x, P.pos.y + EYE + bobY, P.pos.z);
+    G.eye += (P.h - .15 - G.eye) * Math.min(1, dt * 14);
+    camera.position.set(P.pos.x, P.pos.y + G.eye + (P.slide === null ? bobY : 0), P.pos.z);
     camera.rotation.set(G.pitch, G.yaw, G.roll);
-    const fovT = 75 + P.mom * 14 + (P.wall ? 3 : 0);
+    const fovT = 75 + P.mom * 14 + (P.wall ? 3 : 0) + (P.slide !== null ? 7 : 0);
     G.fov += (fovT - G.fov) * Math.min(1, dt * 4);
     camera.fov = G.fov; camera.updateProjectionMatrix();
     $('hudTime').textContent = fmt(G.timer);
