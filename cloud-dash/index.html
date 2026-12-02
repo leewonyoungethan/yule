@@ -194,13 +194,13 @@ label.sens input { width: 100%; accent-color: var(--gold); }
     <div class="levels" id="levels"></div>
     <div class="ctrls" id="ctrlsDesk">
       <span><kbd>W A S D</kbd> 이동</span>
-      <span><kbd>Space</kbd> 점프 · 꾹 눌러 기어오르기</span>
+      <span><kbd>Space</kbd> 점프 · 공중에서 한 번 더 · 꾹 눌러 기어오르기</span>
       <span><kbd>마우스</kbd> 시점</span>
       <span><kbd>Shift</kbd> 슬라이드</span>
       <span><kbd>R</kbd> 다시</span>
     </div>
     <div class="ctrls" id="ctrlsTouch" hidden>
-      <span>왼쪽 드래그 이동</span><span>오른쪽 드래그 시점</span><span>점프 버튼 · 꾹 눌러 기어오르기</span><span>슬라이드 버튼</span>
+      <span>왼쪽 드래그 이동</span><span>오른쪽 드래그 시점</span><span>점프 버튼 · 공중에서 한 번 더 · 꾹 눌러 기어오르기</span><span>슬라이드 버튼</span>
     </div>
     <div class="foot">
       <span id="progress">파쿠르 0 / 10 스테이지 완주</span>
@@ -294,7 +294,7 @@ function builder() {
 }
 
 const LEVELS = [
-  { name: '첫 걸음', target: 12, hint: 'WASD로 달리고 스페이스로 점프해요. 마우스로 둘러봐요.',
+  { name: '첫 걸음', target: 12, hint: 'WASD로 달리고 스페이스로 점프해요. 공중에서 한 번 더 누르면 더블 점프! 마우스로 둘러봐요.',
     build(L) { L.chain(L.start(), [[3,0,0,4,4],[3,0,.5,4,4],[3.5,1.5,1,3,3],[3.5,-1,1,3,3],[3,0,1,5,5,'c'],[4,0,1.5,3,3],[4,1.5,2,3,3],[4,0,2.5,3,3],[3.5,0,2.5,6,6,'g']]); } },
   { name: '리듬 점프', target: 12, hint: '착지하는 순간 바로 점프하면 "완벽!"이 뜨고 빨라져요. 발판 간격이 점점 넓어져요.',
     build(L) {
@@ -721,6 +721,7 @@ function poseHands(dt, vh) {
     if (P.mantle) { py = -.12; pz = -.08; rx = .95; ry = s * .15; }
     else if (P.wall && wallSide === s) { px = s * .34; py = -.2; rx = .35; ry = -s * 1.05; rz = -s * .6; }
     else if (P.slide !== null || (P.grounded && P.ramp)) { px = s * .3; py = -.25; pz = 0; rx = .3; ry = -s * .5; rz = -s * .35; }
+    else if (P.flip > 0) { py = -.12; pz = -.06; rx = 1.1; ry = -s * .35; }
     else if (!P.grounded) { py = -.24; rx = .5 + Math.min(.3, Math.max(-.3, P.vel.y * .03)); ry = -s * .15; }
     else if (vh > 1) {
       const sw = Math.sin(P.bob + (s > 0 ? 0 : Math.PI)) * Math.min(1, vh / 8);
@@ -730,11 +731,12 @@ function poseHands(dt, vh) {
     a.rotation.set(lerp(a.rotation.x, rx, k), lerp(a.rotation.y, ry, k), lerp(a.rotation.z, rz, k));
   }
   handRoot.rotation.z = G.roll * .6;
+  if (P.flip > 0) P.flip = Math.max(0, P.flip - dt * 3.5);
 }
 
 /* ---------- game state ---------- */
 const G = { menuMode: 'park', eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
-const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, ramp: null, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
+const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, airJumps: 1, ramp: null, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
 const R = .3, H_STAND = 1.7, H_SLIDE = .9;
 const GRAV = 30, JUMP = 10.5, BOUNCE = 19.5, WALL_G = 4, WALL_MAX = 1.8;
 
@@ -764,6 +766,7 @@ const SFX = {
   fall: () => tone(400, .5, 'sine', .08, .3),
   goal: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, .3, 'triangle', .1, 0, i * .09)); },
   climb: () => tone(260, .1, 'triangle', .06, 1.4),
+  djump: () => { tone(440, .12, 'triangle', .08, 1.8); tone(880, .1, 'sine', .05, 1.5, .04); },
   slide: () => tone(900, .3, 'sawtooth', .025, .35),
 };
 
@@ -799,6 +802,12 @@ function findWall() {
     }
   }
   return best;
+}
+
+function nearGround() {
+  const y = P.pos.y - .7;
+  if (boxes.some(b => overlapY(b, P.pos.x, y, P.pos.z))) return true;
+  return ramps.some(rp => Math.abs(P.pos.x - rp.x) <= rp.hw && P.pos.z <= rp.z0 && P.pos.z >= rp.z1 && P.pos.y - (rp.y0 + rp.s * (rp.z0 - P.pos.z)) < .9);
 }
 
 function tryMantle(inp) {
@@ -865,9 +874,15 @@ function step(dt) {
       else { P.combo = 0; SFX.jump(); }
     } else if (P.wall) {
       const w = P.wall;
-      P.vel.x += w.nx * 8; P.vel.z += w.nz * 8; P.vel.y = 10;
+      P.vel.x += w.nx * 8; P.vel.z += w.nz * 8; P.vel.y = 10; P.airJumps = 1;
       P.lastWallBox = w.b; P.wallCool = .3; P.wall = null; P.jumpBuf = 9;
       P.mom = Math.min(1, P.mom + .12); SFX.jump();
+    } else if (P.airJumps > 0 && !nearGround()) {
+      // 더블 점프: 공중에서 한 번 더 뛰어요. 땅에 닿기 직전에 누른 점프는 착지 점프로 남겨 둬요.
+      P.airJumps--; P.jumpBuf = 9; P.vel.y = JUMP * .92;
+      const vh = Math.hypot(P.vel.x, P.vel.z);
+      if (inp.len > .1) { const sp = Math.max(vh, ms * .8); P.vel.x = inp.x * sp; P.vel.z = inp.z * sp; }
+      flash('더블 점프!'); SFX.djump(); P.flip = 1;
     }
   }
   // 슬라이드
@@ -960,14 +975,14 @@ function step(dt) {
   if (rampHit) {
     P.pos.y = rampY; P.vel.y = rampHit.s * -P.vel.z; P.grounded = true; P.ground = null;
     if (!wasGround) { P.sinceLand = 0; P.lastAir = P.airTime; }
-    P.airTime = 0; P.wallTime = 0; P.wall = null; P.lastWallBox = null;
+    P.airTime = 0; P.wallTime = 0; P.wall = null; P.lastWallBox = null; P.airJumps = 1;
   }
   if (land) {
-    if (land.type === 'b') { P.vel.y = BOUNCE; P.wall = null; flash('통!'); SFX.bounce(); }
+    if (land.type === 'b') { P.vel.y = BOUNCE; P.wall = null; P.airJumps = 1; flash('통!'); SFX.bounce(); }
     else {
       P.grounded = true; P.ground = land;
       if (!wasGround) { P.sinceLand = 0; P.lastAir = P.airTime; }
-      P.airTime = 0; P.wallTime = 0; P.wall = null; P.lastWallBox = null;
+      P.airTime = 0; P.wallTime = 0; P.wall = null; P.lastWallBox = null; P.airJumps = 1;
       if (land.type === 'c' && G.cp !== land) {
         if (G.cp && G.cp.gem) G.cp.gem.material = MAT.cTop;
         G.cp = land; G.respawn = { x: land.x, y: land.y + land.hh, z: land.z, yaw: G.yaw };
@@ -988,7 +1003,7 @@ function step(dt) {
       else P.wall = w;
     } else if (w && inp.fwd && w.along > 3 && !(P.wallCool > 0 && w.b === P.lastWallBox)) {
       if (w.b !== P.lastWallBox) P.wallTime = 0;
-      if (P.wallTime < WALL_MAX) { P.wall = w; P.vel.y = clamp(P.vel.y, .5, 2.5); SFX.wall(); }
+      if (P.wallTime < WALL_MAX) { P.wall = w; P.vel.y = clamp(P.vel.y, .5, 2.5); P.airJumps = 1; SFX.wall(); }
     }
   }
 
@@ -1000,7 +1015,7 @@ function respawn(fell) {
   const r = G.respawn || spawn;
   P.pos.set(r.x, r.y + .01, r.z); P.vel.set(0, 0, 0);
   P.mom = 0; P.wall = null; P.mantle = null; P.grounded = false; P.ground = null; P.combo = 0;
-  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9; P.slide = null; P.slideBuf = 9; P.lastSlide = 9; P.h = H_STAND; P.ramp = null;
+  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9; P.slide = null; P.slideBuf = 9; P.lastSlide = 9; P.h = H_STAND; P.ramp = null; P.airJumps = 1; P.flip = 0;
   G.yaw = r.yaw; G.pitch = -0.08;
   if (fell) { G.falls++; SFX.fall(); flash('으악!'); }
 }
@@ -1077,7 +1092,7 @@ function renderMenu() {
 
 let toastT = null;
 function touchHint(h) {
-  return h.replace('WASD로 달리고 스페이스로 점프해요. 마우스로 둘러봐요.', '왼쪽을 드래그해 달리고 점프 버튼으로 뛰어요. 오른쪽을 드래그하면 둘러봐요.')
+  return h.replace('WASD로 달리고 스페이스로 점프해요. 공중에서 한 번 더 누르면 더블 점프! 마우스로 둘러봐요.', '왼쪽을 드래그해 달리고 점프 버튼으로 뛰어요. 공중에서 한 번 더 누르면 더블 점프! 오른쪽을 드래그하면 둘러봐요.')
     .replace(/W를 누르고 있으면/g, '앞으로 밀고 있으면').replace(/스페이스를/g, '점프 버튼을').replace(/스페이스로/g, '점프 버튼으로');
 }
 function flash(text) { const f = $('flash'); f.textContent = text; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
