@@ -33,6 +33,7 @@
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--sky); color: var(--ink); font-family: var(--f-body); font-size: 15px; -webkit-user-select: none; user-select: none; }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
@@ -155,6 +156,7 @@ label.sens input { width: 100%; accent-color: var(--gold); }
 </head>
 <body>
 <canvas id="c" aria-label="3D 코스"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
 
 <div id="hud" hidden>
   <div class="hud-top">
@@ -288,9 +290,60 @@ function builder() {
   const hurdle = (x, top, z, w = 4.4, hgt = .8) => box(x, top + hgt / 2, z - .25, w, hgt, .5, 'h');
   // 45도 경사판: 가까운 끝 z0의 높이 y0에서 len 만큼. s = -1 내리막, +1 오르막(점프대). 먼 끝 z를 돌려줘요.
   const ramps = [];
-  const ramp = (x, y0, z0, len, w = 4, s = -1) => { ramps.push({ x, hw: w / 2, z0, z1: z0 - len, y0, s, len }); return z0 - len; };
+  const ramp = (x, y0, z0, len, w = 4, s = -1, k = 1) => { ramps.push({ x, hw: w / 2, z0, z1: z0 - len, y0, s, len, k }); return z0 - len; };
   const up = (x, y0, z0, len, w = 4) => ramp(x, y0, z0, len, w, 1);
-  return { boxes, ramps, box, plat, wall, chain, start, M, bar, tunnel, hurdle, ramp, up };
+  // 코스 빌더: 물리 공식으로 예상 속도를 따라가며 점프 거리와 착지대 길이를 정해요.
+  const course = (o = {}) => {
+    const base = o.base || 7.5, dec = o.icy ? 1.2 : 4, CAPV = 34, BST = 22;
+    const C = { z: start(), y: 0, x: 0, lo: base, hi: o.hi0 || base, w: o.w || 5, vk: .4 };
+    const acc = k => 30 * k / (1 + k * k);
+    const along = (v, a, d) => Math.min(CAPV, Math.sqrt(Math.max(16, v * v + 2 * a * d)));
+    const slow = (v, d) => Math.max(base, v - dec * d / Math.max(v, 1));
+    const fly = (v, vy, drop, dj) => {
+      if (!dj) { const D = vy * vy + 60 * drop; return D < 0 ? 0 : v * (vy + Math.sqrt(D)) / 30; }
+      const h1 = vy * vy / 60, D = 9.66 * 9.66 + 60 * (h1 + drop);
+      return D < 0 ? 0 : Math.max(v, base * .8) * (vy / 30 + (9.66 + Math.sqrt(D)) / 30);
+    };
+    const deco = (len, w, opt) => {
+      (opt.bars || []).forEach(b => bar(C.x, C.y, C.z - b, w + .6));
+      if (opt.tunnel) tunnel(C.x, C.y, C.z - opt.tunnel[0], opt.tunnel[1], w + .6);
+      (opt.hurdles || []).forEach(h => hurdle(C.x, C.y, C.z - h, w + .4));
+    };
+    const land = (dLo, dHi, drop, opt) => {
+      const gap = Math.max(1.5, dLo * (opt.f || .72)), w = opt.w || C.w;
+      const len = clamp(dHi * 1.12 - gap + 3, opt.min || 5, opt.max || 70);
+      C.z -= gap; C.y -= drop;
+      plat(C.x, C.y, C.z, w, len, opt.type || 'n'); deco(len, w, opt);
+      C.z -= len; C.lo = slow(C.lo, len * .5); C.hi = slow(C.hi, len * .5);
+      return C;
+    };
+    C.chute = (len, k = .5) => { ramp(C.x, C.y, C.z, len, C.w, -1, k); C.z -= len; C.y -= k * len; C.lo = along(C.lo, acc(k), len); C.hi = along(C.hi, acc(k), len); return C; };
+    C.flat = (len, opt = {}) => { const w = opt.w || C.w; plat(C.x, C.y, C.z, w, len, opt.type || 'n'); deco(len, w, opt); C.z -= len; C.lo = slow(C.lo, len); C.hi = slow(C.hi, len); return C; };
+    C.cp = (len = 6) => { plat(C.x, C.y, C.z, Math.max(C.w, 4), len, 'c'); C.z -= len; C.lo = base; C.hi = slow(C.hi, len); return C; };
+    C.boost = (len = 6) => { plat(C.x, C.y, C.z, C.w, len, 'f'); C.z -= len; C.lo = Math.max(C.lo, BST); C.hi = Math.max(C.hi, BST); return C; };
+    C.kick = (len = 3, k = .4) => {
+      ramp(C.x, C.y, C.z, len, C.w, 1, k); C.z -= len; C.y += k * len; C.vk = k;
+      const dn = v => Math.sqrt(Math.max(9, v * v - 2 * acc(k) * len)); C.lo = dn(C.lo); C.hi = dn(C.hi); return C;
+    };
+    C.air = (drop = 0, opt = {}) => land(fly(C.lo, C.vk * C.lo, drop), fly(C.hi, C.vk * C.hi, drop), drop, opt);
+    C.leap = (drop = 0, opt = {}) => land(fly(C.lo, JUMP, drop, opt.dj), fly(C.hi, JUMP, drop, opt.dj), drop, Object.assign({ f: opt.dj ? .5 : (drop < 0 ? .62 : .72) }, opt));
+    C.pad = (rise, opt = {}) => {
+      plat(C.x, C.y, C.z, C.w, 5, 'b'); const z0 = C.z; C.z -= 5;
+      const dLo = fly(C.lo, BOUNCE, -rise), dHi = fly(C.hi, BOUNCE, -rise);
+      const gap = Math.max(1.5, dLo * .8 - 5), len = clamp(dHi * 1.1 - 5 - gap + 3, 5, 40);
+      C.z -= gap; C.y += rise; plat(C.x, C.y, C.z, C.w, len, 'n'); C.z -= len; return C;
+    };
+    C.rhythm = (n) => {
+      let c = C.z, v = C.lo;
+      for (let k = 0; k < n; k++) { c -= fly(v, JUMP, 0); plat(C.x, C.y, c + 1.6, 3.2, 3.2); v = Math.min(base + 6.5, v + 1.3); }
+      C.z = c - 1.6; C.lo = base; C.hi = Math.max(C.hi, v); return C;
+    };
+    C.turn = dx => { C.x += dx; return C; };
+    C.width = w => { C.w = w; return C; };
+    C.goal = (len = 14) => { len = Math.max(len, fly(C.hi, JUMP, 0) * 1.15 + 6); plat(C.x, C.y, C.z, C.w + 1, len, 'g'); return C; };
+    return C;
+  };
+  return { boxes, ramps, box, plat, wall, chain, start, M, bar, tunnel, hurdle, ramp, up, course };
 }
 
 const LEVELS = [
@@ -400,118 +453,6 @@ const LEVELS = [
       L.chain(-95, [[4,0,8,3,3],[4,0,8,2.5,2.5],[5,0,8,2.5,2.5],[6,0,8,2.5,2.5],[4,0,8.5,6,6,'g']]);
     } },
 
-  /* ---------- 슬라이딩 챌린지: 45도 경사판에 올라서면 미끄러지며 빨라져요 ---------- */
-  { id: 's1', name: '첫 경사', target: 9, hint: '하늘색 경사판에 올라서면 저절로 미끄러지며 빨라져요. 그 속도로 틈을 뛰어넘어요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6); L.plat(0, -6, -12, 4, 10);
-      L.plat(0, -6, -29, 4, 6, 'c'); L.ramp(0, -6, -35, 8); L.plat(0, -14, -43, 4, 8);
-      L.plat(0, -14, -60, 6, 6, 'g');
-    } },
-  { id: 's2', name: '점프대', target: 7, hint: '내리막에서 얻은 속도로 오르막 끝을 지나면 하늘로 튀어 올라요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6); L.plat(0, -6, -12, 4, 4); L.up(0, -6, -16, 3);
-      L.plat(0, -3, -22, 4, 10, 'c'); L.ramp(0, -3, -32, 10); L.plat(0, -13, -42, 4, 3); L.up(0, -13, -45, 4);
-      L.plat(0, -9, -58, 4, 10); L.plat(0, -9, -71, 6, 6, 'g');
-    } },
-  { id: 's3', name: '연속 경사', target: 10, hint: '평지 끝에서 점프해 다음 경사판에 내려앉아요. 내려갈수록 빨라져요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 5); L.plat(0, -5, -11, 4, 4); L.ramp(0, -5, -21, 8); L.plat(0, -13, -29, 4, 4);
-      L.plat(0, -13, -41, 4, 6, 'c'); L.ramp(0, -13, -47, 10); L.plat(0, -23, -57, 4, 4);
-      L.plat(0, -23, -71, 6, 6, 'g');
-    } },
-  { id: 's4', name: '지그재그 경사', target: 8, hint: '경사판이 좌우로 엇갈려 있어요. 미끄러지면서 A, D로 방향을 잡아요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6); L.plat(0, -6, -12, 6, 5); L.ramp(1.5, -6, -17, 8); L.plat(1.5, -14, -25, 6, 5);
-      L.ramp(-1.5, -14, -30, 8); L.plat(-1.5, -22, -38, 4, 4, 'c'); L.ramp(0, -22, -42, 8); L.plat(0, -30, -50, 4, 4);
-      L.plat(0, -30, -62, 6, 6, 'g');
-    } },
-  { id: 's5', name: '스키 점프', target: 10, hint: '긴 내리막 끝의 점프대에서 멀리 날아가요. 너무 빠르면 S로 속도를 줄여요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 15); L.plat(0, -15, -21, 4, 2); L.up(0, -15, -23, 3);
-      L.plat(0, -12, -40, 5, 20); L.plat(0, -12, -60, 4, 5, 'c'); L.ramp(0, -12, -65, 10); L.up(0, -22, -75, 4);
-      L.plat(0, -18, -90, 6, 42, 'g');
-    } },
-  { id: 's6', name: '좁은 경사', target: 9, hint: '폭이 좁은 경사판이에요. 가운데를 지키면서 미끄러져요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6, 3); L.plat(0, -6, -12, 3, 3); L.plat(0, -6, -21, 3, 3);
-      L.ramp(0, -6, -24, 8, 2.5); L.plat(0, -14, -32, 3, 3, 'c'); L.ramp(0, -14, -35, 8, 2.5); L.plat(0, -22, -43, 2.5, 2);
-      L.plat(0, -22, -51, 2.5, 10); L.plat(0, -22, -64, 5, 5, 'g');
-    } },
-  { id: 's7', name: '롤러코스터', target: 7, hint: '내리막, 오르막, 다시 내리막! 점프대에서 날아올라 아래 경사판에 내려앉아요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 10); L.up(0, -10, -16, 4); L.ramp(0, -6, -26, 20);
-      L.plat(0, -26, -46, 4, 4, 'c'); L.ramp(0, -26, -50, 8); L.up(0, -34, -58, 3);
-      L.plat(0, -31, -72, 6, 32, 'g');
-    } },
-  { id: 's8', name: '가속 점프', target: 11, hint: '경사판 끝의 짧은 턱에서 점프해 건너편 착지대로! 틈이 점점 넓어져요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6); L.plat(0, -6, -12, 3, 3); L.plat(0, -6, -22, 4, 8);
-      L.ramp(0, -6, -30, 6); L.plat(0, -12, -36, 3, 3); L.plat(0, -12, -48, 4, 6, 'c');
-      L.ramp(0, -12, -54, 8); L.plat(0, -20, -62, 3, 3); L.plat(0, -20, -75, 4, 10);
-      L.ramp(0, -20, -85, 8); L.plat(0, -28, -93, 3, 3); L.plat(0, -28, -107, 6, 14, 'g');
-    } },
-  { id: 's9', name: '경사와 벽', target: 6, hint: '경사판에서 붙은 속도로 벽을 달리고, 마지막 점프대로 날아가요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 8); L.plat(0, -8, -14, 3, 4); L.wall(2.2, -10, -17, 16, 8);
-      L.plat(0, -8, -31, 3, 4, 'c'); L.ramp(0, -8, -35, 8); L.up(0, -16, -43, 3);
-      L.plat(0, -13, -55, 6, 10, 'g');
-    } },
-  { id: 's10', name: '최종 슬로프', target: 8, hint: '슬라이딩 챌린지 마지막이에요. 점프대, 긴 내리막, 분홍 막대(Shift로 미끄러져 통과)가 나와요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 8); L.up(0, -8, -14, 3); L.ramp(0, -5, -26, 14);
-      L.plat(0, -19, -40, 4, 8, 'c'); L.ramp(0, -19, -48, 10); L.plat(0, -29, -58, 4, 6); L.bar(0, -29, -61);
-      L.up(0, -29, -64, 3); L.plat(0, -26, -75, 6, 40, 'g');
-    } },
-
-  /* ---------- 점핑 챌린지: 정확하게 뛰는 스테이지 ---------- */
-  { id: 'j1', name: '징검다리', target: 11, hint: '작은 발판을 하나씩 건너요. 높이가 조금씩 달라요.',
-    build(L) { L.chain(L.start(), [[3,0,0,3,3],[3,.8,.5,3,3],[3.5,-.8,1,3,3],[3.5,0,1.5,3,3],[3,.8,1.5,3.5,3.5,'c'],[3.5,0,2,3,3],[3.5,-.8,2.5,3,3],[3.5,0,3,3,3],[3.5,0,3,5,5,'g']]); } },
-  { id: 'j2', name: '작은 발판', target: 12, hint: '발판이 아주 작아요. 착지하고 잠깐 멈췄다가 발판 가운데에서 뛰면 다음 발판에 딱 맞게 내려앉아요.',
-    build(L) { L.chain(L.start(), [[4,0,0,2.4,2.4],[3.2,0,0,2.4,2.4],[3.2,.6,0,2.4,2.4],[3.2,-.6,0,2.4,2.4],[3,0,0,3,3,'c'],[3.2,0,.5,2.4,2.4],[3.2,.6,1,2.4,2.4],[3.2,0,1.5,2.4,2.4],[3.2,-.6,2,2.4,2.4],[3,0,2,5,5,'g']]); } },
-  { id: 'j3', name: '허들 달리기', target: 10, hint: '파란 허들을 리듬에 맞춰 넘어요. 착지하자마자 뛰면 점점 빨라져요.',
-    build(L) {
-      L.start(); L.plat(0, 0, -6, 4, 24); [-11, -17, -23].forEach(z => L.hurdle(0, 0, z));
-      L.plat(0, 0, -34, 4, 5, 'c'); L.plat(0, 0, -43, 4, 30); [-48, -53.5, -59, -64.5, -70].forEach(z => L.hurdle(0, 0, z));
-      L.plat(0, 0, -77, 6, 6, 'g');
-    } },
-  { id: 'j4', name: '계단 오르기', target: 12, hint: '한 칸씩 높아지는 계단을 뛰어올라요. 높으면 스페이스를 꾹 눌러 기어올라요.',
-    build(L) { L.chain(L.start(), [[2.5,0,1.2,3,3],[2.5,0,2.4,3,3],[2.5,0,3.6,3,3],[2.5,0,4.8,3,3],[2.5,0,6,4,4,'c'],[2.5,0,7.2,3,3],[2.5,0,8.4,3,3],[3,0,9.4,3,3],[3,0,10.4,3,3],[3,0,11.6,5,5,'g']]); } },
-  { id: 'j5', name: '내리막 점프', target: 9, hint: '아래로 뛰어내리면 더 멀리 날아가요. 틈이 점점 넓어져요.',
-    build(L) { L.chain(L.start(), [[4.5,0,-2,3.5,3.5],[5,0,-4.5,3.5,3.5],[5.5,0,-7.5,3.5,3.5],[5,0,-10,4,4,'c'],[5.5,0,-13,3.5,3.5],[6,0,-16.5,3.5,3.5],[6,0,-20.5,5,5,'g']]); } },
-  { id: 'j6', name: '점프대 넘기', target: 11, hint: '짧은 내리막에서 속도를 얻고 점프대를 지나면 높이 날아요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 4); L.up(0, -4, -10, 2); L.plat(0, -2, -19, 4, 6);
-      L.ramp(0, -2, -25, 4); L.up(0, -6, -29, 3); L.plat(0, -3, -38, 4, 5, 'c');
-      L.ramp(0, -3, -43, 6); L.up(0, -9, -49, 3); L.plat(0, -6, -60, 4, 6);
-      L.ramp(0, -6, -66, 6); L.up(0, -12, -72, 4); L.plat(0, -8, -84, 6, 10, 'g');
-    } },
-  { id: 'j7', name: '통통 점프', target: 14, hint: '주황 패드로 뛰어올라 타면 높이 튀어 올라요. 더 높은 발판으로 가요.',
-    build(L) { L.chain(L.start(), [[2,0,0,4,5,'b'],[2,0,4.5,4,4],[2,0,4.5,4,5,'b'],[2,0,9,4,4,'c'],[2,0,9,4,5,'b'],[2,0,13.5,4,4],[2,0,13.5,4,5,'b'],[2,0,18,6,14,'g']]); } },
-  { id: 'j8', name: '리듬 점프 2', target: 12, hint: '"완벽!" 점프를 이어 가요. 발판이 좌우로 엇갈리고 간격이 넓어져요.',
-    build(L) {
-      const run = (edge, n, xs) => { let c = edge; for (let k = 0; k < n; k++) { c -= 5.25 + .91 * Math.min(k, 5); L.plat(xs[k % xs.length], 0, c + 1.3, 2.6, 2.6); } return c - 1.3; };
-      let z = run(L.start(), 6, [.8, -.8]);
-      z = L.plat(0, 0, z - 3.5, 4, 6, 'c');
-      z = run(z, 6, [-.8, .8]);
-      L.plat(0, 0, z - 4, 6, 6, 'g');
-    } },
-  { id: 'j9', name: '움직이는 징검다리', target: 18, hint: '발판이 좌우, 위아래, 앞뒤로 움직여요. 가까이 왔을 때 뛰어요.',
-    build(L) {
-      const M = L.M; L.start();
-      L.plat(0, 0, -9, 3, 3, 'n', 1.2, M('x', 2, 1.2)); L.plat(0, 0, -15, 3, 3, 'n', 1.2, M('x', 2, 1.2, Math.PI));
-      L.plat(0, 0, -21, 3, 3); L.plat(0, .5, -27, 3, 3, 'n', 1.2, M('y', 1, 1.6)); L.plat(0, 1, -33, 4, 4, 'c');
-      L.plat(0, 1, -40, 3, 3, 'n', 1.2, M('x', 2.5, 1.6)); L.plat(0, 1, -46.5, 3, 3, 'n', 1.2, M('z', 1, 1.5));
-      L.plat(0, 1.5, -53, 3, 3, 'n', 1.2, M('x', 2.5, 1.8, 1.5)); L.plat(0, 2, -59.5, 5, 5, 'g');
-    } },
-  { id: 'j10', name: '최종 점프', target: 26, hint: '점핑 챌린지 마지막이에요. 징검다리, 허들, 패드, 내리막 점프, 점프대가 모두 나와요.',
-    build(L) {
-      L.chain(L.start(), [[3,0,0,3,3],[3,.6,.5,3,3],[3,-.6,1,3,3],[3,0,1,4,14]]); L.hurdle(0, 1, -33); L.hurdle(0, 1, -38.5);
-      L.plat(0, 1, -43.5, 4, 5, 'b'); L.plat(0, 5.5, -50.5, 4, 4, 'c');
-      L.chain(-54.5, [[5,0,3.5,3,3],[5.5,0,1,3,3],[6,0,-2,3,3]]);
-      L.ramp(0, -2, -80, 4); L.up(0, -6, -84, 2); L.plat(0, -4, -91.5, 4, 4, 'c');
-      L.chain(-95.5, [[3,0,-4,2.6,2.6],[3.5,0,-4,2.6,2.6],[4,0,-3.5,2.6,2.6],[4,0,-3,5,5,'g']]);
-    } },
-
   /* ---------- 추가 스테이지 (더블 점프를 써요) ---------- */
   { id: 'p11', name: '두 번 뛰기', target: 12, hint: '넓은 틈과 높은 턱은 공중에서 한 번 더 뛰는 더블 점프로 넘어요.',
     build(L) { L.chain(L.start(), [[3,0,0,4,4],[7,0,0,4,4],[3,0,2.5,4,4],[7,0,2.5,4,5,'c'],[3,0,5,4,4],[7.5,0,5,3,3],[3,0,7.5,4,4],[7,0,7.5,6,6,'g']]); } },
@@ -539,46 +480,69 @@ const LEVELS = [
       L.chain(-48, [[7,0,-3,3,3],[3,0,-3,4,5,'b'],[3,0,1.5,4,4],[7,0,1.5,3,3],[7.5,0,1.5,3,3],[4,0,2,6,6,'g']]);
     } },
 
-  { id: 's11', name: '두 번 날기', target: 8, hint: '점프대에서 날아오른 뒤 꼭대기에서 더블 점프하면 더 멀리 가요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 8); L.up(0, -8, -14, 3); L.plat(0, -5, -34, 4, 12, 'c');
-      L.ramp(0, -5, -46, 10); L.up(0, -15, -56, 4); L.plat(0, -11, -80, 6, 14, 'g');
-    } },
-  { id: 's12', name: '경사 징검다리', target: 8, hint: '경사판 끝의 턱에서 뛰어 먼 발판으로! 모자라면 더블 점프로 이어 가요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 6); L.plat(0, -6, -12, 3, 3); L.plat(0, -6, -25, 4, 4, 'c');
-      L.ramp(0, -6, -29, 8); L.plat(0, -14, -37, 3, 2); L.plat(0, -14, -50, 3, 4);
-      L.ramp(0, -14, -54, 6); L.plat(0, -20, -60, 3, 2); L.plat(0, -20, -75, 6, 10, 'g');
-    } },
-  { id: 's13', name: '긴 활강', target: 7, hint: '아주 긴 경사판으로 최고 속도까지! 분홍 막대는 Shift로 미끄러져 지나가요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 25); L.plat(0, -25, -31, 4, 20); L.bar(0, -25, -42);
-      L.plat(0, -25, -66, 4, 6, 'c'); L.ramp(0, -25, -72, 15); L.plat(0, -40, -87, 4, 4);
-      L.plat(0, -40, -104, 6, 20, 'g');
-    } },
-  { id: 's14', name: '롤러 점프', target: 7, hint: '점프대로 날아올라 더블 점프로 더 높은 곳에 내려앉아요.',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 10); L.up(0, -10, -16, 5); L.plat(0, -1, -30, 4, 8, 'c');
-      L.ramp(0, -1, -38, 12); L.up(0, -13, -50, 4); L.plat(0, -3, -64, 4, 6); L.plat(0, -3, -76, 6, 10, 'g');
-    } },
-  { id: 's15', name: '최종 활강', target: 9, hint: '슬라이딩 진짜 마지막이에요. 점프대, 벽 달리기, 분홍 막대, 더블 점프까지!',
-    build(L) {
-      L.start(); L.ramp(0, 0, -6, 12); L.up(0, -12, -18, 3); L.plat(0, -9, -38, 4, 10, 'c');
-      L.plat(0, -9, -48, 3, 4); L.wall(2.2, -11, -50, 16, 8); L.plat(0, -9, -64, 4, 4);
-      L.ramp(0, -9, -68, 10); L.plat(0, -19, -78, 4, 6); L.bar(0, -19, -81); L.up(0, -19, -84, 3);
-      L.plat(0, -12, -100, 6, 20, 'g');
-    } },
+  /* ---------- 슬라이딩 챌린지: 얼음 슬로프를 빠르게 내려가요 ---------- */
+  { id: 's1', name: '얼음 활강', target: 7, hint: '하늘색 슬로프에 올라서면 저절로 미끄러져요. 바닥이 얼음이라 속도가 잘 안 줄어요. 끝에서 점프!',
+    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(6).leap(1).chute(20).cp().chute(18).flat(5).leap(2).goal(); } },
+  { id: 's2', name: '점프대 활강', target: 7, hint: '슬로프 끝의 점프대를 지나면 하늘로 날아가요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(16).kick(3, .4).air(3).chute(20).cp().chute(20).kick(3, .45).air(4).goal(); } },
+  { id: 's3', name: '부스터 활강', target: 7, hint: '노란 화살표 부스터를 밟으면 순식간에 빨라져요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().chute(12).flat(4).leap(2).cp().boost().chute(16).boost().flat(4).leap(3).goal(); } },
+  { id: 's4', name: '막대 피하기', target: 7, hint: '분홍 막대는 Shift로 미끄러져 밑으로 지나가요. 빠를수록 미리 눌러요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(20, { bars: [6, 13] }).chute(14).cp().chute(16).flat(24, { bars: [5, 10, 16] }).leap(2).goal(); } },
+  { id: 's5', name: '지그재그 활강', target: 6, hint: '슬로프가 좌우로 꺾여요. A, D로 방향을 잡아요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(14).turn(1.5).chute(14).turn(-1.5).chute(14).cp().turn(1.5).chute(14).turn(-1.5).chute(14).flat(5).leap(2).goal(); } },
+  { id: 's6', name: '큰 점프대', target: 9, hint: '가파른 슬로프와 큰 점프대! 멀리 날아가요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(24).kick(4, .6).air(6).cp().chute(24).kick(4, .6).air(8).goal(); } },
+  { id: 's7', name: '연속 점프대', target: 9, hint: '작은 점프대가 연달아 나와요. 리듬을 타요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(14).kick(2, .35).air(2).chute(10).kick(2, .35).air(2).cp().chute(14).kick(2, .4).air(2).chute(12).kick(2, .4).air(3).goal(); } },
+  { id: 's8', name: '낙하 활강', target: 10, hint: '높은 곳에서 뛰어내려 아래 슬로프로 이어 가요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(14).flat(5).leap(8).chute(14).cp().chute(12).flat(5).leap(10).chute(10).flat(4).leap(12).goal(); } },
+  { id: 's9', name: '좁은 활강', target: 7, hint: '폭이 좁아요. 빠른 속도에서 가운데를 지켜요.',
+    build(L) { const C = L.course({ icy: true }); C.width(3).chute(16).flat(5).leap(2).chute(16).cp().chute(18).flat(4).leap(3).chute(10).goal(); } },
+  { id: 's10', name: '더블 점프 활강', target: 9, hint: '먼 틈은 공중에서 한 번 더 뛰어 넘어요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(12).flat(4).leap(0, { dj: true }).chute(14).cp().chute(12).flat(4).leap(-1, { dj: true }).chute(14).flat(4).leap(0, { dj: true }).goal(); } },
+  { id: 's11', name: '롤러코스터', target: 12, hint: '내리막과 점프대가 계속 이어져요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(16).kick(4, .5).air(4).chute(16).kick(4, .5).air(4).cp().chute(16).kick(4, .5).air(4).chute(16).kick(5, .55).air(5).goal(); } },
+  { id: 's12', name: '터널 활강', target: 7, hint: '낮은 분홍 터널은 Shift로 미끄러진 채 통과해요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(22, { tunnel: [4, 14] }).chute(14).cp().chute(16).flat(26, { tunnel: [3, 8], bars: [16, 20] }).leap(2).goal(); } },
+  { id: 's13', name: '초고속', target: 7, hint: '가장 가파른 슬로프에서 최고 속도로!',
+    build(L) { const C = L.course({ icy: true }); C.chute(30, .7).flat(8).leap(3).cp().chute(36, .7).flat(6).leap(4).goal(); } },
+  { id: 's14', name: '미로 활강', target: 9, hint: '꺾이는 슬로프, 막대, 점프대, 더블 점프가 섞여 있어요.',
+    build(L) { const C = L.course({ icy: true }); C.chute(14).turn(1.5).flat(14, { bars: [6] }).chute(12).turn(-1.5).kick(3, .4).air(3).cp().chute(14).turn(1.5).flat(16, { bars: [5, 11] }).chute(12).turn(-1.5).flat(4).leap(2, { dj: true }).goal(); } },
+  { id: 's15', name: '최종 활강', target: 11, hint: '슬라이딩 챌린지 마지막! 부스터, 점프대, 막대, 낙하까지 전부 나와요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().chute(20).kick(3, .45).air(4).chute(14).flat(16, { bars: [6] }).cp().chute(20, .6).flat(4).leap(6).boost().chute(12).kick(4, .55).air(6).goal(); } },
 
-  { id: 'j11', name: '더블 점프 입문', target: 10, hint: '공중에서 스페이스를 한 번 더! 꼭대기 근처에서 누르면 가장 멀리 가요.',
-    build(L) { L.chain(L.start(), [[7,0,0,3,3],[3,0,2.5,3,3],[7,0,2.5,3,3],[3,0,5,4,4,'c'],[7.5,0,5,3,3],[3,0,7.5,3,3],[7.5,0,7.5,5,5,'g']]); } },
-  { id: 'j12', name: '높은 계단', target: 9, hint: '한 칸이 아주 높아요. 더블 점프로 올라가거나 스페이스를 꾹 눌러 기어올라요.',
-    build(L) { L.chain(L.start(), [[2.5,0,2.8,3,3],[2.5,0,5.6,3,3],[2.5,0,8.4,4,4,'c'],[2.5,0,11.2,3,3],[2.5,0,14,3,3],[2.5,0,16.8,5,5,'g']]); } },
-  { id: 'j13', name: '먼 징검다리', target: 12, hint: '작은 발판이 멀리 떨어져 있어요. 매번 더블 점프로 건너요.',
-    build(L) { L.chain(L.start(), [[6.5,0,0,2.6,2.6],[6.5,.8,0,2.6,2.6],[6.5,-.8,0,2.6,2.6],[6,0,0,3.5,3.5,'c'],[7,0,.5,2.6,2.6],[7,.8,1,2.6,2.6],[7,0,1,5,5,'g']]); } },
-  { id: 'j14', name: '패드와 더블 점프', target: 10, hint: '패드로 튀어 오른 뒤 더블 점프로 높은 발판까지 가요.',
-    build(L) { L.chain(L.start(), [[2,0,0,4,5,'b'],[5,0,6,4,4],[2,0,6,4,5,'b'],[5,0,12,4,4,'c'],[2,0,12,4,5,'b'],[5,0,18,6,10,'g']]); } },
-  { id: 'j15', name: '최종 더블', target: 17, hint: '점핑 진짜 마지막이에요. 더블 점프, 높은 계단, 패드를 모두 써요.',
-    build(L) { L.chain(L.start(), [[7,0,0,3,3],[2.5,0,2.8,3,3],[6.5,0,2.8,2.6,2.6],[2,0,2.8,4,5,'b'],[5,0,8.3,4,4,'c'],[7,0,8.3,2.6,2.6],[7,.8,8.8,2.6,2.6],[2.5,0,11.6,3,3],[7,0,11.6,6,6,'g']]); } },
+  /* ---------- 점핑 챌린지: 빠른 속도로 크게 뛰어요 ---------- */
+  { id: 'j1', name: '쾌속 징검다리', target: 10, hint: '점핑 챌린지는 기본 속도가 빨라요. 발판 끝에서 뛰어요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0).leap(0).leap(-1).leap(0).cp().leap(0).leap(1).leap(0).leap(-1).goal(); } },
+  { id: 'j2', name: '부스터 점프', target: 7, hint: '노란 부스터를 밟고 뛰면 아주 멀리 날아가요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.flat(3).boost().leap(0).leap(0).cp().boost().leap(-2).boost().leap(-2).goal(); } },
+  { id: 'j3', name: '허들 질주', target: 14, hint: '달리면서 파란 허들을 넘어요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.flat(46, { hurdles: [6, 20, 34] }).cp().flat(62, { hurdles: [6, 20, 34, 48] }).leap(0).goal(); } },
+  { id: 'j4', name: '리듬 가속', target: 12, hint: '착지하자마자 뛰는 "완벽!" 점프에 맞춰 발판 간격이 넓어져요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.rhythm(6).flat(3).cp().rhythm(7).flat(3).goal(); } },
+  { id: 'j5', name: '내리꽂기', target: 10, hint: '아래로 뛰어내릴수록 멀리 날아가요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(3).leap(4).leap(5).cp().leap(5).leap(6).leap(7).goal(); } },
+  { id: 'j6', name: '더블 점프 질주', target: 10, hint: '모든 틈이 더블 점프 거리예요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0, { dj: true }).leap(0, { dj: true }).cp().leap(0, { dj: true }).leap(1, { dj: true }).leap(1, { dj: true }).goal(); } },
+  { id: 'j7', name: '패드 점프', target: 10, hint: '주황 패드로 튀어 올라 위로 올라가요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.flat(3).pad(4.5).flat(3).pad(4.5).cp().pad(4.5).flat(2).pad(4.5).goal(); } },
+  { id: 'j8', name: '지그재그 점프', target: 8, hint: '발판이 좌우로 엇갈려요. 대각선으로 뛰어요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0).turn(1.8).leap(0).turn(-1.8).leap(0).cp().turn(1.8).leap(0).turn(-1.8).leap(0).turn(1.8).leap(0).goal(); } },
+  { id: 'j9', name: '부스터 더블', target: 10, hint: '부스터 속도에 더블 점프까지 더해 아주 먼 틈을 넘어요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.flat(3).boost().leap(0, { dj: true }).boost().leap(-1, { dj: true }).cp().boost().leap(0, { dj: true }).boost().leap(1, { dj: true }).goal(); } },
+  { id: 'j10', name: '경사 점프', target: 9, hint: '슬로프로 속도를 얻고 끝에서 뛰어요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.chute(10).flat(3).leap(2).chute(10).flat(3).leap(3).cp().chute(12).kick(3, .4).air(2).leap(0).goal(); } },
+  { id: 'j11', name: '좁은 착지', target: 9, hint: '착지대가 아주 좁아요. 방향을 잘 잡아요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.width(2.6).leap(0).leap(0).leap(0).cp().leap(0).leap(-1).leap(0).goal(); } },
+  { id: 'j12', name: '계단 질주', target: 10, hint: '위로 올라가는 계단을 빠르게 뛰어올라요. 높으면 더블 점프!',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(-1).leap(-1).leap(-1.5, { dj: true }).cp().leap(-1.5, { dj: true }).leap(-2, { dj: true }).goal(); } },
+  { id: 'j13', name: '부스터 허들', target: 17, hint: '부스터 속도로 허들을 넘어요. 일찍 뛰어요!',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.boost().flat(52, { hurdles: [10, 28, 46] }).leap(0).cp().boost().flat(58, { hurdles: [10, 30, 50] }).leap(1).goal(); } },
+  { id: 'j14', name: '연속 부스터', target: 10, hint: '부스터, 점프, 부스터, 점프! 속도를 끝까지 유지해요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.flat(3).boost().leap(0).boost().leap(0).boost().leap(-1).cp().boost().leap(0, { dj: true }).boost().leap(0, { dj: true }).goal(); } },
+  { id: 'j15', name: '최종 점프 러시', target: 15, hint: '점핑 챌린지 마지막! 부스터, 더블 점프, 허들, 패드가 다 나와요.',
+    build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0).leap(-1).boost().leap(0, { dj: true }).cp().flat(34, { hurdles: [8, 24] }).pad(4.5).boost().leap(-1, { dj: true }).leap(0).goal(); } },
 ];
 const MODES = ['park', 'slide', 'jump'];
 LEVELS.forEach((lv, i) => { if (!lv.id) lv.id = 'p' + (i + 1); lv.mode = { p: 'park', s: 'slide', j: 'jump' }[lv.id[0]]; });
@@ -653,6 +617,14 @@ const rampCanvas = (() => {
   for (const y of [14, 46]) { x.beginPath(); x.moveTo(8, y - 10); x.lineTo(32, y + 6); x.lineTo(56, y - 10); x.stroke(); }
   return c;
 })();
+const boostCanvas = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#ffc93c'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#fff6d6'; x.lineWidth = 7; x.lineJoin = 'round';
+  for (const y of [18, 50]) { x.beginPath(); x.moveTo(10, y + 8); x.lineTo(32, y - 10); x.lineTo(54, y + 8); x.stroke(); }
+  return c;
+})();
+const boostTex = new THREE.CanvasTexture(boostCanvas); boostTex.wrapS = boostTex.wrapT = THREE.RepeatWrapping; boostTex.repeat.set(1, 2);
+const boostMat = new THREE.MeshStandardMaterial({ map: boostTex, roughness: .5, flatShading: true, emissive: new THREE.Color(0xffb000).multiplyScalar(.35) });
 const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe3d6, emissiveIntensity: .3, flatShading: true });
 const cloudGeo = new THREE.IcosahedronGeometry(1, 1);
 
@@ -671,16 +643,16 @@ function buildLevel(i) {
   const L = builder(); LEVELS[i].build(L); boxes = L.boxes; ramps = L.ramps; spinners = [];
   let minTop = Infinity; courseMinZ = 0;
   for (const r of ramps) {
-    const sl = r.len * Math.SQRT2, t = .5, w = r.hw * 2;
+    const sl = r.len * Math.sqrt(1 + r.k * r.k), t = .5, w = r.hw * 2;
     const tex = new THREE.CanvasTexture(rampCanvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(w / 2, sl / 2);
     const top = new THREE.MeshStandardMaterial({ map: tex, roughness: .35, flatShading: true, emissive: new THREE.Color(0x9fd8ff).multiplyScalar(.15) });
     top.userData.own = true;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, t, sl), [MAT.rampSide, MAT.rampSide, top, MAT.under, MAT.rampSide, MAT.rampSide]);
-    const th = r.s * Math.PI / 4;
+    const th = r.s * Math.atan(r.k);
     mesh.rotation.x = th;
-    mesh.position.set(r.x, r.y0 + r.s * r.len / 2 - Math.cos(th) * t / 2, r.z0 - r.len / 2 - Math.sin(th) * t / 2);
+    mesh.position.set(r.x, r.y0 + r.s * r.k * r.len / 2 - Math.cos(th) * t / 2, r.z0 - r.len / 2 - Math.sin(th) * t / 2);
     mesh.castShadow = mesh.receiveShadow = true; levelGroup.add(mesh);
-    minTop = Math.min(minTop, r.y0, r.y0 + r.s * r.len); courseMinZ = Math.min(courseMinZ, r.z1);
+    minTop = Math.min(minTop, r.y0, r.y0 + r.s * r.k * r.len); courseMinZ = Math.min(courseMinZ, r.z1);
   }
   for (const b of boxes) {
     const w = b.hw * 2, h = b.hh * 2, d = b.hd * 2;
@@ -696,7 +668,7 @@ function buildLevel(i) {
       const bm = new THREE.MeshStandardMaterial({ map: t, roughness: .6, flatShading: true, emissive: new THREE.Color(0xff6f81).multiplyScalar(.25) });
       bm.userData.own = true; mats = bm;
     } else {
-      const top = b.type === 'h' ? MAT.hTop : b.type === 'b' ? MAT.bTop : b.type === 'c' ? MAT.cTop : b.type === 'g' ? MAT.gTop : MAT.top;
+      const top = b.type === 'f' ? boostMat : b.type === 'h' ? MAT.hTop : b.type === 'b' ? MAT.bTop : b.type === 'c' ? MAT.cTop : b.type === 'g' ? MAT.gTop : MAT.top;
       const side = b.type === 'b' ? MAT.bSide : b.type === 'h' ? MAT.hSide : MAT.side;
       mats = [side, side, top, MAT.under, side, side];
     }
@@ -805,7 +777,7 @@ function poseHands(dt, vh) {
 }
 
 /* ---------- game state ---------- */
-const G = { menuMode: 'park', eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
+const G = { base: 7.5, icy: false, menuMode: 'park', eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
 const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, airJumps: 1, ramp: null, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
 const R = .3, H_STAND = 1.7, H_SLIDE = .9;
 const GRAV = 30, JUMP = 10.5, BOUNCE = 19.5, WALL_G = 4, WALL_MAX = 1.8;
@@ -817,7 +789,35 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 /* ---------- sound ---------- */
 let AC = null;
-function ensureAudio() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } }
+let wind = null;
+function ensureAudio() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); ensureWind(); } catch (e) { AC = null; } }
+function ensureWind() {
+  if (!AC || wind) return;
+  const n = AC.sampleRate * 2, buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = .7;
+  const g = AC.createGain(); g.gain.value = 0;
+  src.connect(f); f.connect(g); g.connect(AC.destination); src.start(); wind = { g, f };
+}
+function setWind(vh) {
+  if (!wind || !AC) return;
+  const v = (save.muted || G.state !== 'play') ? 0 : clamp((vh - 10) / 26, 0, 1) * .2;
+  wind.g.gain.setTargetAtTime(v, AC.currentTime, .12); wind.f.frequency.setTargetAtTime(350 + vh * 35, AC.currentTime, .2);
+}
+const fx = document.getElementById('fx'), fctx = fx.getContext('2d');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function drawFx(vh) {
+  const W = fx.width, H = fx.height; fctx.clearRect(0, 0, W, H);
+  const s = clamp((vh - 13) / 18, 0, 1);
+  if (s <= 0 || G.state !== 'play' || reduceMotion) return;
+  const n = Math.floor(18 + 70 * s), cx = W / 2, cy = H * .47, R = Math.min(W, H); fctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r0 = R * (.3 + Math.random() * .45), len = R * (.05 + .2 * s) * (.5 + Math.random());
+    fctx.strokeStyle = 'rgba(255,255,255,' + (.1 + .35 * s * Math.random()).toFixed(3) + ')'; fctx.lineWidth = 1 + 2.5 * s * Math.random();
+    fctx.beginPath(); fctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); fctx.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); fctx.stroke();
+  }
+}
 function tone(freq, dur, type = 'sine', vol = .12, slide = 0, delay = 0) {
   if (save.muted || !AC) return;
   try {
@@ -836,6 +836,7 @@ const SFX = {
   fall: () => tone(400, .5, 'sine', .08, .3),
   goal: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, .3, 'triangle', .1, 0, i * .09)); },
   climb: () => tone(260, .1, 'triangle', .06, 1.4),
+  boost: () => { tone(300, .35, 'sawtooth', .05, 3); tone(600, .3, 'triangle', .06, 2, .05); },
   djump: () => { tone(440, .12, 'triangle', .08, 1.8); tone(880, .1, 'sine', .05, 1.5, .04); },
   slide: () => tone(900, .3, 'sawtooth', .025, .35),
 };
@@ -877,7 +878,7 @@ function findWall() {
 function nearGround() {
   const y = P.pos.y - .7;
   if (boxes.some(b => overlapY(b, P.pos.x, y, P.pos.z))) return true;
-  return ramps.some(rp => Math.abs(P.pos.x - rp.x) <= rp.hw && P.pos.z <= rp.z0 && P.pos.z >= rp.z1 && P.pos.y - (rp.y0 + rp.s * (rp.z0 - P.pos.z)) < .9);
+  return ramps.some(rp => Math.abs(P.pos.x - rp.x) <= rp.hw && P.pos.z <= rp.z0 && P.pos.z >= rp.z1 && P.pos.y - (rp.y0 + rp.s * rp.k * (rp.z0 - P.pos.z)) < .9);
 }
 
 function tryMantle(inp) {
@@ -891,7 +892,7 @@ function tryMantle(inp) {
         const tx = clamp(P.pos.x + ux * .7, b.x - b.hw + R * .5, b.x + b.hw - R * .5);
         const tz = clamp(P.pos.z + uz * .7, b.z - b.hd + R * .5, b.z + b.hd - R * .5);
         if (anyOverlap(tx, top + .03, tz)) continue;
-        const sp = Math.max(5, (7.5 + 6.5 * P.mom) * .75);
+        const sp = Math.max(5, (G.base + 6.5 * P.mom) * .75);
         P.mantle = { t: 0, dur: .24, x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: tx, y1: top + .01, z1: tz, vx: ux * sp, vz: uz * sp };
         P.wall = null; P.vel.set(0, 0, 0); SFX.climb();
         return true;
@@ -929,7 +930,7 @@ function step(dt) {
     return;
   }
 
-  const ms = 7.5 + 6.5 * P.mom;
+  const ms = G.base + 6.5 * P.mom;
   // 점프
   if (P.jumpBuf < .15) {
     if (P.grounded || P.coyote < .1) {
@@ -982,11 +983,12 @@ function step(dt) {
   } else if (P.grounded && P.ramp) {
     // 경사판: 내리막은 중력으로 빨라지고, 오르막은 느려져요
     const rp = P.ramp; let f = -P.vel.z;
-    f += (rp.s < 0 ? 15 : -15) * dt;
+    const ra = 30 * rp.k / (1 + rp.k * rp.k);
+    f += (rp.s < 0 ? ra : -ra) * dt;
     if (rp.s < 0 && f < 4) f = 4;
     if (rp.s > 0 && inp.fwd && f < ms * .7) f = ms * .7;
     if (inp.z > .5) f -= 12 * dt; // 뒤로 당기면 브레이크
-    f = clamp(f, -8, 30);
+    f = clamp(f, -8, 34);
     P.vel.z = -f;
     P.vel.x += clamp(inp.x * 7 - P.vel.x, -25 * dt, 25 * dt);
   } else if (P.grounded && P.slide !== null) {
@@ -998,7 +1000,7 @@ function step(dt) {
     const cm = P.h < H_STAND ? Math.min(ms, 4) : ms, vh = Math.hypot(P.vel.x, P.vel.z);
     if (vh > cm + .5) { // 경사판에서 얻은 속도는 평지에서 천천히 줄어요
       const along = inp.len > .1 ? (inp.x * P.vel.x + inp.z * P.vel.z) / vh : 0;
-      const ns = vh - (along < -.3 ? 25 : inp.len > .1 ? 4 : 12) * dt;
+      const ns = vh - (along < -.3 ? 25 : inp.len > .1 ? (G.icy ? 1.2 : 4) : (G.icy ? 3 : 12)) * dt;
       let dx = P.vel.x / vh, dz = P.vel.z / vh;
       if (inp.len > .1 && along > -.3) { dx += inp.x * 3 * dt; dz += inp.z * 3 * dt; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
       P.vel.x = dx * ns; P.vel.z = dz * ns;
@@ -1009,7 +1011,7 @@ function step(dt) {
   } else if (!P.wall) { // 공중에서 손을 떼면 조금씩 느려져요
     const d = Math.max(0, 1 - 1.8 * dt); P.vel.x *= d; P.vel.z *= d;
   }
-  if (P.grounded && P.ramp) P.vel.y = P.ramp.s * -P.vel.z;
+  if (P.grounded && P.ramp) P.vel.y = P.ramp.s * P.ramp.k * -P.vel.z;
   else P.vel.y = P.wall ? Math.max(-1.2, P.vel.y - WALL_G * dt) : Math.max(-45, P.vel.y - GRAV * dt);
 
   // 충돌: x, z, y 순서로
@@ -1037,13 +1039,13 @@ function step(dt) {
   let rampHit = null, rampY = 0;
   if (!land) for (const rp of ramps) {
     if (Math.abs(P.pos.x - rp.x) > rp.hw || P.pos.z > rp.z0 || P.pos.z < rp.z1) continue;
-    const sy = rp.y0 + rp.s * (rp.z0 - P.pos.z);
+    const sy = rp.y0 + rp.s * rp.k * (rp.z0 - P.pos.z);
     // 땅에 있다가 경사판으로 넘어오면 경사면에 붙어요
-    if ((P.pos.y <= sy + .08 || (wasGround && P.pos.y <= sy + .8)) && P.pos.y >= sy - 1.2 && P.vel.y <= Math.max(0, rp.s * -P.vel.z) + .5 && (!rampHit || sy > rampY)) { rampHit = rp; rampY = sy; }
+    if ((P.pos.y <= sy + .08 || (wasGround && P.pos.y <= sy + .8)) && P.pos.y >= sy - 1.2 && P.vel.y <= Math.max(0, rp.s * rp.k * -P.vel.z) + .5 && (!rampHit || sy > rampY)) { rampHit = rp; rampY = sy; }
   }
   P.ramp = rampHit;
   if (rampHit) {
-    P.pos.y = rampY; P.vel.y = rampHit.s * -P.vel.z; P.grounded = true; P.ground = null;
+    P.pos.y = rampY; P.vel.y = rampHit.s * rampHit.k * -P.vel.z; P.grounded = true; P.ground = null;
     if (!wasGround) { P.sinceLand = 0; P.lastAir = P.airTime; }
     P.airTime = 0; P.wallTime = 0; P.wall = null; P.lastWallBox = null; P.airJumps = 1;
   }
@@ -1062,6 +1064,13 @@ function step(dt) {
       if (land.type === 'g' && !G.finished) { finish(); return; }
     }
   }
+  if (P.grounded && P.ground && P.ground.type === 'f') { // 부스터: 앞으로 확 밀어 줘요
+    const vh = Math.hypot(P.vel.x, P.vel.z), ns = Math.max(vh, 22);
+    let dx = vh > 1 ? P.vel.x / vh * .4 : 0, dz = -1; const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+    P.vel.x = dx * ns; P.vel.z = dz * ns;
+    if (!P.onBoost) { flash('부스트!'); SFX.boost(); }
+    P.onBoost = true;
+  } else if (P.grounded) P.onBoost = false;
   if (P.grounded && P.sinceLand > .45) P.mom = Math.max(0, P.mom - .9 * dt);
 
   // 벽 달리기
@@ -1093,7 +1102,7 @@ function respawn(fell) {
 /* ---------- flow ---------- */
 function startLevel(i) {
   ensureAudio();
-  G.level = i; buildLevel(i);
+  G.level = i; G.base = LEVELS[i].mode === 'jump' ? 10 : 7.5; G.icy = LEVELS[i].mode === 'slide'; buildLevel(i);
   Object.assign(G, { state: 'play', timer: 0, simT: 0, started: false, finished: false, falls: 0, top: 0, respawn: null, cp: null });
   respawn(false);
   const lv = LEVELS[i];
@@ -1253,7 +1262,7 @@ const sens = $('sens'); sens.value = save.sens;
 sens.addEventListener('input', () => { save.sens = parseFloat(sens.value); persist(); });
 
 /* ---------- render loop ---------- */
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); handCam.aspect = w / h; handCam.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); fx.width = Math.round(w * Math.min(window.devicePixelRatio || 1, 1.5)); fx.height = Math.round(h * Math.min(window.devicePixelRatio || 1, 1.5)); camera.aspect = w / h; camera.updateProjectionMatrix(); handCam.aspect = w / h; handCam.updateProjectionMatrix(); }
 window.addEventListener('resize', resize); resize();
 
 let last = performance.now();
@@ -1269,6 +1278,7 @@ function frame(now) {
   for (const s of spinners) { s.o.rotation.y += s.s * dt; if (s.bob) s.o.position.y = s.base + Math.sin(now / 500) * .15; }
   for (const c of cloudGroup.children) if (c.userData.v) { c.position.x += c.userData.v * dt; if (c.position.x > 160) c.position.x = -160; }
 
+  if (G.state !== 'play') { drawFx(0); setWind(0); }
   if (G.state === 'menu') {
     const t = now / 1000 * .12;
     camera.position.set(Math.sin(t) * 22, 10 + Math.sin(t * 1.7) * 2, -18 + Math.cos(t) * 30);
@@ -1282,12 +1292,13 @@ function frame(now) {
     if (P.wall) { const rx = Math.cos(G.yaw), rz = -Math.sin(G.yaw); rollT = -(P.wall.nx * rx + P.wall.nz * rz) * .16; }
     G.roll += (rollT - G.roll) * Math.min(1, dt * 8);
     G.eye += (P.h - .15 - G.eye) * Math.min(1, dt * 14);
-    camera.position.set(P.pos.x, P.pos.y + G.eye + (P.slide === null ? bobY : 0), P.pos.z);
+    const shake = reduceMotion ? 0 : clamp((vh - 18) / 16, 0, 1) * .03;
+    camera.position.set(P.pos.x + (Math.random() - .5) * shake, P.pos.y + G.eye + (P.slide === null ? bobY : 0) + (Math.random() - .5) * shake, P.pos.z);
     camera.rotation.set(G.pitch, G.yaw, G.roll);
-    const fovT = 75 + P.mom * 14 + (P.wall ? 3 : 0) + (P.slide !== null ? 7 : 0) + clamp((vh - 14) * .8, 0, 14);
+    const fovT = 75 + P.mom * 14 + (P.wall ? 3 : 0) + (P.slide !== null ? 7 : 0) + clamp((vh - 12) * .9, 0, 22);
     G.fov += (fovT - G.fov) * Math.min(1, dt * 4);
     camera.fov = G.fov; camera.updateProjectionMatrix();
-    poseHands(dt, vh);
+    poseHands(dt, vh); drawFx(vh); setWind(vh);
     $('hudTime').textContent = fmt(G.timer);
     $('hudSpeed').textContent = vh.toFixed(0);
     $('momFill').style.width = (P.mom * 100).toFixed(1) + '%';
