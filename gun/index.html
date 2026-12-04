@@ -117,7 +117,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
     <div id="am"><b id="amc">0</b> / <span id="amr">0</span></div>
     <div class="rlb" id="rlw"><i id="rlb"></i></div>
   </div>
-  <div class="bl sm">WASD 이동 · 마우스 조준·사격 · R 장전 · 1/2/3·휠 무기 · F 칼 · Q 투척물 바꾸기 · G·우클릭 던지기 · P 일시정지 · M 소리</div>
+  <div class="bl sm" id="help">WASD 이동 · 마우스 조준·사격 · R 장전 · 1/2/3·휠 무기 · F 칼 · Q 투척물 바꾸기 · G·우클릭 던지기 · P 일시정지 · M 소리</div>
   <div id="ban"><b id="bt"></b><span id="bs"></span></div>
   <div id="tbtn">
     <button data-a="swap">교체</button><button data-a="reload">장전</button>
@@ -139,7 +139,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
       <section><h2>투척·장비 <small>5종 · 각 2개, 웨이브 클리어마다 +1</small></h2><div class="grid" id="go"></div></section>
     </div>
   </div>
-  <div class="gobar"><div id="pick"></div><button class="big" id="start">출격</button></div>
+  <div class="gobar"><div><div id="pick"></div><div id="padm" hidden>패드 연결됨 · 십자키 ←→ 주무기 · ↑↓ 보조무기 · A 출격</div></div><button class="big" id="start">출격</button></div>
 </div>
 
 <div id="pause" class="ov" hidden>
@@ -372,7 +372,7 @@ function kill(e){if(e.dead)return;e.dead=true;kills++;score+=e.sc+wave*2;
  if(e.boom)explode(e.x,e.y,105,50,0);
  if(e.type==='boss'){PK.push({x:e.x-16,y:e.y,k:'ammo',t:30},{x:e.x+16,y:e.y,k:'hp',t:30});banner('보스 처치!','+'+(e.sc+wave*2),1.8)}
  else{const r=R();if(r<.11)PK.push({x:e.x,y:e.y,k:'ammo',t:18});else if(r<.18)PK.push({x:e.x,y:e.y,k:'hp',t:18})}}
-function hurtP(d){if(state!=='play')return;P.hp-=d;hurtT=.35;shake=Math.max(shake,6);S.hurt();blood(P.x,P.y,6,null);if(P.hp<=0){P.hp=0;blood(P.x,P.y,30,null);shake=14;gameOver()}}
+function hurtP(d){if(state!=='play')return;P.hp-=d;hurtT=.35;shake=Math.max(shake,6);S.hurt();rumble(.2,1);blood(P.x,P.y,6,null);if(P.hp<=0){P.hp=0;blood(P.x,P.y,30,null);shake=14;gameOver()}}
 function explode(x,y,r,dmg,own){
  for(const e of E){if(e.dead)continue;const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy)||1;if(d<r+e.r)hurt(e,dmg*(1-.6*d/(r+e.r)),dx/d,dy/d,0)}
  const dp=Math.hypot(P.x-x,P.y-y);if(dp<r)hurtP(dmg*(1-.6*dp/r)*(own?.3:1));
@@ -393,10 +393,10 @@ function fire(g){const d=g.d;g.cd=1/d.rof;g.mag--;const ca=Math.cos(P.ang),sa=Ma
   B.push({x:ox,y:oy,px:P.x,py:P.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,dmg:d.dmg,life:d.rng/s,pr:d.pierce,hit:[],ex:d.ex?d.splash:0,fire:d.fire,p:1,w:d.ex?5:d.fire?4:d.dmg>50?3:2})}
  P.mf=.05;P.rec=Math.min(8,d.kick*1.4);shake=Math.max(shake,d.kick*.9);L.push({x:ox,y:oy,r:d.ex?90:60+d.dmg*.4,t:.05,m:.05,c:d.fire?'255,120,40':'255,210,120'});
  if(!d.ex&&!d.fire)PT.push({x:P.x+ca*12,y:P.y+sa*12,vx:-sa*(90+R()*60)*(Math.cos(P.ang)<0?-1:1),vy:ca*(90+R()*60)*(Math.cos(P.ang)<0?-1:1),life:.5,max:.5,col:'#d8b04a',size:2.5,k:'shell',fr:5,rot:R()*6});
- S.shot(d);if(g.mag<=0)reload(g)}
+ S.shot(d);rumble(.04+d.kick*.012,.2+Math.min(.8,d.kick/10));if(g.mag<=0)reload(g)}
 function swing(){if(P.kn>0)return;P.kn=KNIFE.rate;P.knA=.22;S.swish();
  for(const e of E){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;if(d<KNIFE.reach+e.r&&Math.abs(angDiff(Math.atan2(dy,dx),P.ang))<KNIFE.arc){hurt(e,KNIFE.dmg,dx/d,dy/d,0);S.hit()}}}
-function aimPoint(){if(touch||!mouse.seen)return{x:P.x+Math.cos(P.ang)*280,y:P.y+Math.sin(P.ang)*280};return{x:mouse.x/Z+camX,y:mouse.y/Z+camY}}
+function aimPoint(){if(touch||!mouse.seen||PAD.last)return{x:P.x+Math.cos(P.ang)*280,y:P.y+Math.sin(P.ang)*280};return{x:mouse.x/Z+camX,y:mouse.y/Z+camY}}
 function throwNade(){if(state!=='play')return;const i=P.ni,id=OTH[i].id;if(P.nades[i]<=0){S.click();banner('','남은 '+OTH[i].n+'이 없어요',.8);return}P.nades[i]--;
  if(id==='mine'){M.push({x:P.x,y:P.y,arm:1});S.click();return}
  let{x:tx,y:ty}=aimPoint();const dx=tx-P.x,dy=ty-P.y,d=Math.hypot(dx,dy)||1;if(d>460){tx=P.x+dx/d*460;ty=P.y+dy/d*460}
@@ -412,7 +412,7 @@ addEventListener('keydown',e=>{if(state==='menu')return;au();if(e.code==='KeyP'|
  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()});
 addEventListener('keyup',e=>{K[e.code]=0});
 addEventListener('blur',()=>{for(const k in K)K[k]=0;mouse.down=false;if(state==='play')setPause(true)});
-cv.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.seen=true});
+cv.addEventListener('mousemove',e=>{PAD.last=false;mouse.x=e.clientX;mouse.y=e.clientY;mouse.seen=true});
 cv.addEventListener('mousedown',e=>{au();mouse.x=e.clientX;mouse.y=e.clientY;mouse.seen=true;if(e.button===0)mouse.down=true;else if(e.button===2)throwNade()});
 addEventListener('mouseup',e=>{if(e.button===0)mouse.down=false});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -441,11 +441,11 @@ function update(dt){
 }
 function updPlayer(dt){
  let mx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),my=(K.KeyS||K.ArrowDown?1:0)-(K.KeyW||K.ArrowUp?1:0);
- if(LS.id!==null){mx=LS.dx;my=LS.dy}const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
+ if(LS.id!==null){mx=LS.dx;my=LS.dy}if(PAD.on&&Math.hypot(PAD.mx,PAD.my)>0){mx=PAD.mx;my=PAD.my}const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
  const g=cur(),spd=205*(g?g.d.mv:1.15);P.x+=mx*spd*dt;P.y+=my*spd*dt;P.moving=ml>.15;if(P.moving)P.step+=dt*spd*.06;pushOut(P);
- if(RS.id!==null&&RS.m>.2)P.ang=RS.a;else if(!touch&&mouse.seen)P.ang=Math.atan2(mouse.y/Z+camY-P.y,mouse.x/Z+camX-P.x);else if(touch&&P.moving&&RS.id===null)P.ang=Math.atan2(my,mx);
+ if(PAD.on&&PAD.am>.25)P.ang=PAD.aa;else if(PAD.on&&PAD.last&&P.moving&&PAD.am<=.25&&!PAD.fire)P.ang=Math.atan2(my,mx);else if(PAD.on&&PAD.last){}else if(RS.id!==null&&RS.m>.2)P.ang=RS.a;else if(!touch&&mouse.seen)P.ang=Math.atan2(mouse.y/Z+camY-P.y,mouse.x/Z+camX-P.x);else if(touch&&P.moving&&RS.id===null)P.ang=Math.atan2(my,mx);
  P.swap-=dt;P.kn-=dt;P.knA-=dt;P.mf-=dt;P.rec=Math.max(0,P.rec-dt*40);
- const trig=mouse.down||(RS.id!==null&&RS.m>.55),edge=trig&&!prevTrig;prevTrig=trig;
+ const trig=mouse.down||(RS.id!==null&&RS.m>.55)||(PAD.on&&PAD.fire),edge=trig&&!prevTrig;prevTrig=trig;
  for(const q of P.guns)q.cd-=dt;
  if(g){if(g.rl>0){g.rl-=dt;if(g.rl<=0){const take=Math.min(g.d.mag-g.mag,g.res);g.mag+=take;g.res-=take;S.click()}}
   else if(trig&&(g.d.auto||edge||touch)&&g.cd<=0&&P.swap<=0){if(g.mag>0)fire(g);else{if(edge)S.click();reload(g)}}}
@@ -581,7 +581,7 @@ function draw(){
  c.font='16px "Black Han Sans",sans-serif';c.textAlign='center';c.lineWidth=3;c.strokeStyle='#000a';
  for(const f of FT){c.globalAlpha=Math.min(1,f.t*2);c.strokeText(f.s,f.x,f.y);c.fillStyle=f.c;c.fillText(f.s,f.x,f.y)}c.globalAlpha=1;
  // 조준선
- if(!touch&&mouse.seen&&state==='play'){const mx=mouse.x/Z+camX,my=mouse.y/Z+camY,g=cur(),sp=g?8+g.d.sp*120*(P.moving?1.5:1):6;c.strokeStyle='#fff';c.lineWidth=2;
+ if((PAD.last||!touch&&mouse.seen)&&state==='play'){const ap=PAD.last?{x:P.x+Math.cos(P.ang)*170,y:P.y+Math.sin(P.ang)*170}:aimPoint(),mx=ap.x,my=ap.y,g=cur(),sp=g?8+g.d.sp*120*(P.moving?1.5:1):6;c.strokeStyle='#fff';c.lineWidth=2;
   for(let i=0;i<4;i++){const an=i*Math.PI/2;c.beginPath();c.moveTo(mx+Math.cos(an)*sp,my+Math.sin(an)*sp);c.lineTo(mx+Math.cos(an)*(sp+7),my+Math.sin(an)*(sp+7));c.stroke()}}
  // 화면 효과
  cx.setTransform(DPR,0,0,DPR,0,0);
@@ -605,9 +605,31 @@ function hud(){if(state==='menu'||!P)return;const g=cur(),wave_=Math.max(1,wave)
  $('slots').innerHTML=[0,1].map(i=>`<div class="sl${P.slot===i?' on':''}">${i+1} ${P.guns[i].d.n}<em>${P.guns[i].mag} / ${P.guns[i].res===Infinity?'∞':P.guns[i].res}</em></div>`).join('')+
   `<div class="sl${P.slot===2?' on':''}">3 나이프<em>근접</em></div><div class="sl">${n.n} ×${P.nades[P.ni]}<em>${P.nades.map((c,i)=>i===P.ni?'['+c+']':c).join(' ')}</em></div>`}
 
+/* ---------- 게임패드 ---------- */
+// 표준 배치: A0 B1 X2 Y3 LB4 RB5 LT6 RT7 Back8 Start9 L3 10 R3 11 ↑12 ↓13 ←14 →15
+const PAD={on:false,last:false,mx:0,my:0,aa:0,am:0,fire:false,prev:[],gp:null};
+const dz=(x,y,d)=>{const l=Math.hypot(x,y);if(l<d)return[0,0];const k=Math.min(1,(l-d)/(1-d))/l;return[x*k,y*k]};
+function rumble(dur,str){const g=PAD.gp;if(!PAD.last||!g||!g.vibrationActuator)return;try{g.vibrationActuator.playEffect('dual-rumble',{duration:dur*1000,strongMagnitude:str,weakMagnitude:Math.min(1,str*1.3)}).catch(()=>{})}catch(e){}}
+addEventListener('gamepadconnected',()=>{banner('','게임패드 연결됨',1.2)});
+function pickMove(list,el,i){const n=(i+10)%10;const card=el.children[n];card.click();card.scrollIntoView({block:'nearest',behavior:'smooth'});return n}
+function pollPad(){let pads=[];try{pads=navigator.getGamepads?navigator.getGamepads():[]}catch(e){}
+ const g=[...pads].find(p=>p&&p.connected);PAD.gp=g||null;PAD.on=!!g;$('padm').hidden=!g;if(!g)return;
+ const b=i=>{const x=g.buttons[i];return!!x&&(x.pressed||x.value>.35)},pr=i=>b(i)&&!PAD.prev[i];
+ const[mx,my]=dz(g.axes[0]||0,g.axes[1]||0,.18),[ax,ay]=dz(g.axes[2]||0,g.axes[3]||0,.22);
+ PAD.mx=mx;PAD.my=my;PAD.am=Math.hypot(ax,ay);if(PAD.am>0)PAD.aa=Math.atan2(ay,ax);PAD.fire=b(7);
+ if(mx||my||PAD.am||g.buttons.some(x=>x.pressed)){if(!PAD.last){PAD.last=true;$('help').textContent='왼스틱 이동 · 오른스틱 조준 · RT 사격 · X 장전 · Y·RB 무기 교체 · B 칼 · LB·십자키 투척물 · LT 던지기 · Start 일시정지'}au()}
+ if(state==='menu'){if(pr(14))selP=pickMove(PRI,$('gp'),selP-1);if(pr(15))selP=pickMove(PRI,$('gp'),selP+1);if(pr(12))selS=pickMove(SEC,$('gs'),selS-1);if(pr(13))selS=pickMove(SEC,$('gs'),selS+1);if(pr(0)||pr(9))startGame()}
+ else if(state==='over'){if(!$('over').hidden){if(pr(0))startGame();if(pr(1))toMenu()}}
+ else if(state==='pause'){if(pr(9)||pr(0))setPause(false);if(pr(1))toMenu()}
+ else if(state==='play'){if(pr(9)){setPause(true)}else{
+  if(pr(2))reload(cur());if(pr(3)||pr(5))setSlot((P.slot+1)%3);if(pr(1))swing();if(pr(6))throwNade();
+  if(pr(4)||pr(15)){P.ni=(P.ni+1)%5;S.click()}if(pr(14)){P.ni=(P.ni+4)%5;S.click()}
+  if(pr(12))setSlot(0);if(pr(13))setSlot(1)}}
+ PAD.prev=g.buttons.map((x,i)=>b(i))}
+
 /* ---------- 루프 ---------- */
 let last=performance.now();
-function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(state!=='pause')update(dt);draw();hud();requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;pollPad();if(state!=='pause')update(dt);draw();hud();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 window.__game={get state(){return state},get P(){return P},get E(){return E},startGame,update,K,mouse};
 }
