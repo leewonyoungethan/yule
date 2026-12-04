@@ -186,11 +186,11 @@ label.sens input { width: 100%; accent-color: var(--gold); }
   <div class="card">
     <div class="brand">
       <h1>구름 <em>질주</em></h1>
-      <p>구름 위 공중섬을 최대한 빨리 건너가요. 파쿠르, 슬라이딩 챌린지, 점핑 챌린지가 모드마다 15스테이지씩 있어요.</p>
+      <p>구름 위 공중섬을 최대한 빨리 건너가요. 파쿠르, 서핑 챌린지, 점핑 챌린지가 모드마다 15스테이지씩 있어요.</p>
     </div>
     <div class="tabs" role="tablist" aria-label="모드">
       <button class="tab" role="tab" id="tab-park" type="button">파쿠르</button>
-      <button class="tab" role="tab" id="tab-slide" type="button">슬라이딩 챌린지</button>
+      <button class="tab" role="tab" id="tab-slide" type="button">서핑 챌린지</button>
       <button class="tab" role="tab" id="tab-jump" type="button">점핑 챌린지</button>
     </div>
     <div class="levels" id="levels"></div>
@@ -289,7 +289,7 @@ function builder() {
   const tunnel = (x, top, z, len, w = 5.4) => bar(x, top, z, w, len, 1.1, 1);
   const hurdle = (x, top, z, w = 4.4, hgt = .8) => box(x, top + hgt / 2, z - .25, w, hgt, .5, 'h');
   // 45도 경사판: 가까운 끝 z0의 높이 y0에서 len 만큼. s = -1 내리막, +1 오르막(점프대). 먼 끝 z를 돌려줘요.
-  const ramps = [];
+  const ramps = [], surfs = [];
   const ramp = (x, y0, z0, len, w = 4, s = -1, k = 1) => { ramps.push({ x, hw: w / 2, z0, z1: z0 - len, y0, s, len, k }); return z0 - len; };
   const up = (x, y0, z0, len, w = 4) => ramp(x, y0, z0, len, w, 1);
   // 코스 빌더: 물리 공식으로 예상 속도를 따라가며 점프 거리와 착지대 길이를 정해요.
@@ -340,10 +340,22 @@ function builder() {
     };
     C.turn = dx => { C.x += dx; return C; };
     C.width = w => { C.w = w; return C; };
+    // 서핑 경사: 옆으로 45도 기울어진 지붕 모양. 가운데 능선 높이 y0에서 앞으로 갈수록 k만큼 낮아져요.
+    C.surf = (len, o = {}) => {
+      const gap = o.gap ?? 3, drop = o.drop ?? 3.5, w = o.w ?? 5, k = o.k ?? .35;
+      C.x += o.dx || 0;
+      const z0 = C.z - gap, y0 = C.y - drop;
+      surfs.push({ x: C.x, w, z0, z1: z0 - len, y0, k, len });
+      C.z = z0 - len; C.y = y0 - k * len; C.sw = w; C.lo = base; C.hi = Math.max(C.hi, 28); return C;
+    };
+    C.out = (len = 30, o = {}) => { // 서핑 끝에서 날아와 내려앉는 넓은 발판
+      const gap = o.gap ?? 4, drop = o.drop ?? (C.sw || 5) * .6 + 3;
+      C.z -= gap; C.y -= drop; plat(C.x, C.y, C.z, o.w || 12, len, o.type || 'n'); C.z -= len; return C;
+    };
     C.goal = (len = 14) => { len = Math.max(len, fly(C.hi, JUMP, 0) * 1.15 + 6); plat(C.x, C.y, C.z, C.w + 1, len, 'g'); return C; };
     return C;
   };
-  return { boxes, ramps, box, plat, wall, chain, start, M, bar, tunnel, hurdle, ramp, up, course };
+  return { boxes, ramps, surfs, box, plat, wall, chain, start, M, bar, tunnel, hurdle, ramp, up, course };
 }
 
 const LEVELS = [
@@ -480,37 +492,37 @@ const LEVELS = [
       L.chain(-48, [[7,0,-3,3,3],[3,0,-3,4,5,'b'],[3,0,1.5,4,4],[7,0,1.5,3,3],[7.5,0,1.5,3,3],[4,0,2,6,6,'g']]);
     } },
 
-  /* ---------- 슬라이딩 챌린지: 얼음 슬로프를 빠르게 내려가요 ---------- */
-  { id: 's1', name: '얼음 활강', target: 7, hint: '하늘색 슬로프에 올라서면 저절로 미끄러져요. 바닥이 얼음이라 속도가 잘 안 줄어요. 끝에서 점프!',
-    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(6).leap(1).chute(20).cp().chute(18).flat(5).leap(2).goal(); } },
-  { id: 's2', name: '점프대 활강', target: 7, hint: '슬로프 끝의 점프대를 지나면 하늘로 날아가요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(16).kick(3, .4).air(3).chute(20).cp().chute(20).kick(3, .45).air(4).goal(); } },
-  { id: 's3', name: '부스터 활강', target: 7, hint: '노란 화살표 부스터를 밟으면 순식간에 빨라져요.',
-    build(L) { const C = L.course({ icy: true }); C.boost().chute(12).flat(4).leap(2).cp().boost().chute(16).boost().flat(4).leap(3).goal(); } },
-  { id: 's4', name: '막대 피하기', target: 7, hint: '분홍 막대는 Shift로 미끄러져 밑으로 지나가요. 빠를수록 미리 눌러요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(20, { bars: [6, 13] }).chute(14).cp().chute(16).flat(24, { bars: [5, 10, 16] }).leap(2).goal(); } },
-  { id: 's5', name: '지그재그 활강', target: 6, hint: '슬로프가 좌우로 꺾여요. A, D로 방향을 잡아요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(14).turn(1.5).chute(14).turn(-1.5).chute(14).cp().turn(1.5).chute(14).turn(-1.5).chute(14).flat(5).leap(2).goal(); } },
-  { id: 's6', name: '큰 점프대', target: 9, hint: '가파른 슬로프와 큰 점프대! 멀리 날아가요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(24).kick(4, .6).air(6).cp().chute(24).kick(4, .6).air(8).goal(); } },
-  { id: 's7', name: '연속 점프대', target: 9, hint: '작은 점프대가 연달아 나와요. 리듬을 타요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(14).kick(2, .35).air(2).chute(10).kick(2, .35).air(2).cp().chute(14).kick(2, .4).air(2).chute(12).kick(2, .4).air(3).goal(); } },
-  { id: 's8', name: '낙하 활강', target: 10, hint: '높은 곳에서 뛰어내려 아래 슬로프로 이어 가요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(14).flat(5).leap(8).chute(14).cp().chute(12).flat(5).leap(10).chute(10).flat(4).leap(12).goal(); } },
-  { id: 's9', name: '좁은 활강', target: 7, hint: '폭이 좁아요. 빠른 속도에서 가운데를 지켜요.',
-    build(L) { const C = L.course({ icy: true }); C.width(3).chute(16).flat(5).leap(2).chute(16).cp().chute(18).flat(4).leap(3).chute(10).goal(); } },
-  { id: 's10', name: '더블 점프 활강', target: 9, hint: '먼 틈은 공중에서 한 번 더 뛰어 넘어요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(12).flat(4).leap(0, { dj: true }).chute(14).cp().chute(12).flat(4).leap(-1, { dj: true }).chute(14).flat(4).leap(0, { dj: true }).goal(); } },
-  { id: 's11', name: '롤러코스터', target: 12, hint: '내리막과 점프대가 계속 이어져요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(16).kick(4, .5).air(4).chute(16).kick(4, .5).air(4).cp().chute(16).kick(4, .5).air(4).chute(16).kick(5, .55).air(5).goal(); } },
-  { id: 's12', name: '터널 활강', target: 7, hint: '낮은 분홍 터널은 Shift로 미끄러진 채 통과해요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(16).flat(22, { tunnel: [4, 14] }).chute(14).cp().chute(16).flat(26, { tunnel: [3, 8], bars: [16, 20] }).leap(2).goal(); } },
-  { id: 's13', name: '초고속', target: 7, hint: '가장 가파른 슬로프에서 최고 속도로!',
-    build(L) { const C = L.course({ icy: true }); C.chute(30, .7).flat(8).leap(3).cp().chute(36, .7).flat(6).leap(4).goal(); } },
-  { id: 's14', name: '미로 활강', target: 9, hint: '꺾이는 슬로프, 막대, 점프대, 더블 점프가 섞여 있어요.',
-    build(L) { const C = L.course({ icy: true }); C.chute(14).turn(1.5).flat(14, { bars: [6] }).chute(12).turn(-1.5).kick(3, .4).air(3).cp().chute(14).turn(1.5).flat(16, { bars: [5, 11] }).chute(12).turn(-1.5).flat(4).leap(2, { dj: true }).goal(); } },
-  { id: 's15', name: '최종 활강', target: 11, hint: '슬라이딩 챌린지 마지막! 부스터, 점프대, 막대, 낙하까지 전부 나와요.',
-    build(L) { const C = L.course({ icy: true }); C.boost().chute(20).kick(3, .45).air(4).chute(14).flat(16, { bars: [6] }).cp().chute(20, .6).flat(4).leap(6).boost().chute(12).kick(4, .55).air(6).goal(); } },
+  /* ---------- 서핑 챌린지: 옆으로 45도 기울어진 경사면을 타요 ---------- */
+  { id: 'u1', name: '첫 서핑', target: 13, hint: '파란 경사면 옆면에 내려앉아요. 경사 쪽(능선 쪽)으로 A나 D를 누르고 있으면 떨어지지 않고 미끄러져요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out().cp().surf(40, { gap: 2, drop: 1.5 }).out().goal(); } },
+  { id: 'u2', name: '이어 타기', target: 16, hint: '경사면 끝에서 날아가 바로 다음 경사면에 옮겨 타요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25).surf(25).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(30).out().goal(); } },
+  { id: 'u3', name: '좌우 서핑', target: 18, hint: '다음 경사면이 옆으로 비켜 있어요. 날아가면서 방향을 맞춰요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: 3 }).surf(25, { dx: -3 }).out().cp().surf(25, { gap: 2, drop: 1.5, dx: -3 }).surf(25, { dx: 3 }).surf(25, { dx: 3 }).out().goal(); } },
+  { id: 'u4', name: '긴 서핑', target: 19, hint: '아주 긴 경사면이에요. 끝까지 버티면 엄청 빨라져요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(60, { gap: 2, drop: 1.5 }).out(36).cp().surf(75, { gap: 2, drop: 1.5 }).out(40).goal(); } },
+  { id: 'u5', name: '부스터 서핑', target: 15, hint: '노란 부스터로 속도를 내고 서핑을 시작해요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().surf(30, { gap: 2, drop: 1.5 }).surf(30).out().cp().boost().surf(35, { gap: 2, drop: 1.5 }).surf(35).out().goal(); } },
+  { id: 'u6', name: '가파른 서핑', target: 15, hint: '능선이 가파르게 내려가요. 속도가 금방 붙어요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5, k: .5 }).surf(30, { k: .5 }).out().cp().surf(35, { gap: 2, drop: 1.5, k: .55 }).surf(35, { k: .55 }).out().goal(); } },
+  { id: 'u7', name: '좁은 서핑', target: 18, hint: '경사면 폭이 좁아요. 미세하게 조절해요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(28, { gap: 2, drop: 1.5, w: 3.2 }).surf(28, { w: 3.2 }).out().cp().surf(30, { gap: 2, drop: 1.5, w: 3 }).surf(30, { w: 3 }).out().goal(); } },
+  { id: 'u8', name: '계단 서핑', target: 19, hint: '짧은 경사면이 계단처럼 계속 이어져요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(14, { gap: 2, drop: 1.5 }).surf(14).surf(14).surf(14).out().cp().surf(14, { gap: 2, drop: 1.5 }).surf(14).surf(14).surf(14).surf(14).out().goal(); } },
+  { id: 'u9', name: '큰 낙하', target: 24, hint: '경사면 사이가 높이 차이가 커요. 떨어지며 다음 면에 정확히 내려앉아요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { gap: 6, drop: 8 }).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(25, { gap: 7, drop: 10 }).surf(25, { gap: 7, drop: 10 }).out().goal(); } },
+  { id: 'u10', name: '서핑과 점프', target: 20, hint: '서핑 끝 발판에서 점프로 다음 섬에 건너가요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out(16).leap(0).cp().surf(30, { gap: 2, drop: 1.5 }).out(16).leap(0, { dj: true }).goal(); } },
+  { id: 'u11', name: '지그재그 서핑', target: 22, hint: '경사면이 크게 좌우로 엇갈려요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: 5, gap: 5 }).surf(25, { dx: -5, gap: 5 }).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: -5, gap: 5 }).surf(25, { dx: 5, gap: 5 }).surf(25, { dx: -5, gap: 5 }).out().goal(); } },
+  { id: 'u12', name: '초고속 서핑', target: 14, hint: '가장 가파르고 긴 경사면에서 최고 속도로!',
+    build(L) { const C = L.course({ icy: true }); C.boost().surf(50, { gap: 2, drop: 2.5, k: .55, w: 6.5 }).out(40).cp().boost().surf(60, { gap: 2, drop: 2.5, k: .6, w: 6.5 }).out(44).goal(); } },
+  { id: 'u13', name: '서핑과 패드', target: 20, hint: '서핑 끝에서 패드로 튀어 올라 다음 경사면으로 가요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out(12).pad(4.5).cp().surf(30, { gap: 2, drop: 1.5 }).out(12).pad(4.5).surf(30, { gap: 2, drop: 1.5 }).out().goal(); } },
+  { id: 'u14', name: '미로 서핑', target: 20, hint: '폭, 기울기, 위치가 계속 바뀌어요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(22, { gap: 2, drop: 1.5 }).surf(22, { dx: 2.5, w: 4.5 }).surf(22, { dx: -3, k: .5 }).out().cp().surf(22, { gap: 2, drop: 1.5, w: 4 }).surf(22, { dx: 3, gap: 6, drop: 7 }).surf(22, { dx: -2.5, w: 4, k: .5 }).out().goal(); } },
+  { id: 'u15', name: '최종 서핑', target: 25, hint: '서핑 챌린지 마지막! 부스터, 긴 서핑, 큰 낙하, 좌우 이동이 모두 나와요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().surf(40, { gap: 2, drop: 2.5, w: 6.5 }).surf(30, { dx: 3 }).surf(30, { gap: 7, drop: 10, dx: -3 }).out().cp().boost().surf(45, { gap: 2, drop: 2.5, k: .5, w: 6.5 }).surf(30, { dx: -4, gap: 5 }).surf(30, { dx: 4, w: 4 }).out(40).goal(); } },
 
   /* ---------- 점핑 챌린지: 빠른 속도로 크게 뛰어요 ---------- */
   { id: 'j1', name: '쾌속 징검다리', target: 10, hint: '점핑 챌린지는 기본 속도가 빨라요. 발판 끝에서 뛰어요.',
@@ -545,11 +557,11 @@ const LEVELS = [
     build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0).leap(-1).boost().leap(0, { dj: true }).cp().flat(34, { hurdles: [8, 24] }).pad(4.5).boost().leap(-1, { dj: true }).leap(0).goal(); } },
 ];
 const MODES = ['park', 'slide', 'jump'];
-LEVELS.forEach((lv, i) => { if (!lv.id) lv.id = 'p' + (i + 1); lv.mode = { p: 'park', s: 'slide', j: 'jump' }[lv.id[0]]; });
+LEVELS.forEach((lv, i) => { if (!lv.id) lv.id = 'p' + (i + 1); lv.mode = { p: 'park', u: 'slide', j: 'jump' }[lv.id[0]]; });
 const MODE_LIST = { park: [], slide: [], jump: [] };
 LEVELS.forEach((lv, i) => MODE_LIST[lv.mode].push(i));
 const nextInMode = i => { const l = MODE_LIST[LEVELS[i].mode], k = l.indexOf(i); return k < l.length - 1 ? l[k + 1] : -1; };
-const MODE_NAME = { park: '파쿠르', slide: '슬라이딩 챌린지', jump: '점핑 챌린지' };
+const MODE_NAME = { park: '파쿠르', slide: '서핑 챌린지', jump: '점핑 챌린지' };
 const MODE_TAG = { park: '', slide: 'S', jump: 'J' };
 const inMode = i => MODE_LIST[LEVELS[i].mode].indexOf(i);
 
@@ -625,12 +637,18 @@ const boostCanvas = (() => {
 })();
 const boostTex = new THREE.CanvasTexture(boostCanvas); boostTex.wrapS = boostTex.wrapT = THREE.RepeatWrapping; boostTex.repeat.set(1, 2);
 const boostMat = new THREE.MeshStandardMaterial({ map: boostTex, roughness: .5, flatShading: true, emissive: new THREE.Color(0xffb000).multiplyScalar(.35) });
+const surfCanvas = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 64, 0); g.addColorStop(0, '#d9f1ff'); g.addColorStop(.12, '#6fc0ff'); g.addColorStop(1, '#3a6fd0');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(255,255,255,.45)'; x.fillRect(0, 12, 64, 5); x.fillRect(0, 44, 64, 5);
+  return c;
+})();
 const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe3d6, emissiveIntensity: .3, flatShading: true });
 const cloudGeo = new THREE.IcosahedronGeometry(1, 1);
 
 let levelGroup = new THREE.Group(); scene.add(levelGroup);
 let cloudGroup = new THREE.Group(); scene.add(cloudGroup);
-let boxes = [], ramps = [], spinners = [], killY = -20, spawn = { x: 0, y: 0, z: 2.5, yaw: 0 }, courseMinZ = -80;
+let boxes = [], ramps = [], surfs = [], spinners = [], killY = -20, spawn = { x: 0, y: 0, z: 2.5, yaw: 0 }, courseMinZ = -80;
 
 function disposeGroup(g) {
   g.traverse(o => { if (o.geometry && o.geometry !== cloudGeo) o.geometry.dispose(); if (o.material && o.material.userData && o.material.userData.own) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
@@ -640,7 +658,7 @@ function disposeGroup(g) {
 function buildLevel(i) {
   disposeGroup(levelGroup); disposeGroup(cloudGroup);
   levelGroup = new THREE.Group(); cloudGroup = new THREE.Group(); scene.add(levelGroup, cloudGroup);
-  const L = builder(); LEVELS[i].build(L); boxes = L.boxes; ramps = L.ramps; spinners = [];
+  const L = builder(); LEVELS[i].build(L); boxes = L.boxes; ramps = L.ramps; surfs = L.surfs; spinners = [];
   let minTop = Infinity; courseMinZ = 0;
   for (const r of ramps) {
     const sl = r.len * Math.sqrt(1 + r.k * r.k), t = .5, w = r.hw * 2;
@@ -653,6 +671,24 @@ function buildLevel(i) {
     mesh.position.set(r.x, r.y0 + r.s * r.k * r.len / 2 - Math.cos(th) * t / 2, r.z0 - r.len / 2 - Math.sin(th) * t / 2);
     mesh.castShadow = mesh.receiveShadow = true; levelGroup.add(mesh);
     minTop = Math.min(minTop, r.y0, r.y0 + r.s * r.k * r.len); courseMinZ = Math.min(courseMinZ, r.z1);
+  }
+  for (const sr of surfs) {
+    const x = sr.x, w = sr.w, y0 = sr.y0, y1 = sr.y0 - sr.k * sr.len, z0 = sr.z0, z1 = sr.z1, V = sr.len / 3;
+    const T0 = [x, y0, z0], L0 = [x - w, y0 - w, z0], R0 = [x + w, y0 - w, z0], T1 = [x, y1, z1], L1 = [x - w, y1 - w, z1], R1 = [x + w, y1 - w, z1];
+    const pos = [], uv = [];
+    const tri = (a, ua, b, ub, c, uc) => { pos.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
+    tri(T0, [0, 0], L0, [1, 0], L1, [1, V]); tri(T0, [0, 0], L1, [1, V], T1, [0, V]);
+    tri(T0, [0, 0], T1, [0, V], R1, [1, V]); tri(T0, [0, 0], R1, [1, V], R0, [1, 0]);
+    tri(L0, [0, 0], R0, [1, 0], R1, [1, 1]); tri(L0, [0, 0], R1, [1, 1], L1, [0, 1]);
+    tri(T0, [.5, 0], R0, [1, 1], L0, [0, 1]); tri(T1, [.5, 0], L1, [0, 1], R1, [1, 1]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    const tex = new THREE.CanvasTexture(surfCanvas); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: .35, flatShading: true, side: THREE.DoubleSide, emissive: new THREE.Color(0x5fb8ff).multiplyScalar(.18) });
+    m.userData.own = true;
+    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; levelGroup.add(mesh);
+    minTop = Math.min(minTop, y1 - w); courseMinZ = Math.min(courseMinZ, z1);
   }
   for (const b of boxes) {
     const w = b.hw * 2, h = b.hh * 2, d = b.hd * 2;
@@ -762,7 +798,7 @@ function poseHands(dt, vh) {
     let px = s * .27, py = -.34, pz = .02, rx = .2, ry = s * .05, rz = 0;
     if (P.mantle) { py = -.12; pz = -.08; rx = .95; ry = s * .15; }
     else if (P.wall && wallSide === s) { px = s * .34; py = -.2; rx = .35; ry = -s * 1.05; rz = -s * .6; }
-    else if (P.slide !== null || (P.grounded && P.ramp)) { px = s * .3; py = -.25; pz = 0; rx = .3; ry = -s * .5; rz = -s * .35; }
+    else if (P.slide !== null || (P.grounded && P.ramp) || P.surf) { px = s * .3; py = -.25; pz = 0; rx = .3; ry = -s * .5; rz = -s * .35; }
     else if (P.flip > 0) { py = -.12; pz = -.06; rx = 1.1; ry = -s * .35; }
     else if (!P.grounded) { py = -.24; rx = .5 + Math.min(.3, Math.max(-.3, P.vel.y * .03)); ry = -s * .15; }
     else if (vh > 1) {
@@ -778,7 +814,7 @@ function poseHands(dt, vh) {
 
 /* ---------- game state ---------- */
 const G = { base: 7.5, icy: false, menuMode: 'park', eye: 1.55, state: 'menu', level: 0, timer: 0, simT: 0, started: false, finished: false, yaw: 0, pitch: -0.08, roll: 0, fov: 75, locked: false, hadLock: false, falls: 0, top: 0, respawn: null, cp: null };
-const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, airJumps: 1, ramp: null, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
+const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), grounded: false, ground: null, mom: 0, sinceLand: 9, lastAir: 0, airTime: 0, coyote: 9, jumpBuf: 9, pressT: 9, airJumps: 1, surf: null, ramp: null, slide: null, slideBuf: 9, lastSlide: 9, h: 1.7, wall: null, wallTime: 0, wallCool: 0, lastWallBox: null, mantle: null, combo: 0, bob: 0 };
 const R = .3, H_STAND = 1.7, H_SLIDE = .9;
 const GRAV = 30, JUMP = 10.5, BOUNCE = 19.5, WALL_G = 4, WALL_MAX = 1.8;
 
@@ -1005,6 +1041,10 @@ function step(dt) {
       if (inp.len > .1 && along > -.3) { dx += inp.x * 3 * dt; dz += inp.z * 3 * dt; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
       P.vel.x = dx * ns; P.vel.z = dz * ns;
     } else approach(inp.x * cm, inp.z * cm, (inp.len > .1 ? 60 : 45) * dt);
+  } else if (P.surf) {
+    // 서핑 중: 앞으로 가는 속도는 그대로 두고, 옆으로만 밀어요. 능선 쪽으로 밀면 경사면에 붙어 있어요.
+    P.vel.x = clamp(P.vel.x + inp.x * 42 * dt, -15, 15);
+    if (inp.z > .5) P.vel.z *= Math.max(0, 1 - 1.5 * dt);
   } else if (inp.len > .1) {
     const cap = Math.max(ms, Math.hypot(P.vel.x, P.vel.z));
     approach(inp.x * cap, inp.z * cap, 16 * dt);
@@ -1044,6 +1084,22 @@ function step(dt) {
     if ((P.pos.y <= sy + .08 || (wasGround && P.pos.y <= sy + .8)) && P.pos.y >= sy - 1.2 && P.vel.y <= Math.max(0, rp.s * rp.k * -P.vel.z) + .5 && (!rampHit || sy > rampY)) { rampHit = rp; rampY = sy; }
   }
   P.ramp = rampHit;
+  let surfHit = null;
+  if (!land && !rampHit) for (const sr of surfs) {
+    if (P.pos.z > sr.z0 || P.pos.z < sr.z1) continue;
+    const dx = P.pos.x - sr.x; if (Math.abs(dx) > sr.w) continue;
+    const sy = sr.y0 - sr.k * (sr.z0 - P.pos.z) - Math.abs(dx);
+    if (P.pos.y <= sy + .05 && P.pos.y >= sy - 1.6) {
+      P.pos.y = sy; const sx = dx < 0 ? -1 : 1, nl = Math.sqrt(2 + sr.k * sr.k), nx = sx / nl, ny = 1 / nl, nz = -sr.k / nl;
+      const vn = P.vel.x * nx + P.vel.y * ny + P.vel.z * nz;
+      if (vn < 0) { P.vel.x -= vn * nx; P.vel.y -= vn * ny; P.vel.z -= vn * nz; }
+      const vh = Math.hypot(P.vel.x, P.vel.z); if (vh > 40) { P.vel.x *= 40 / vh; P.vel.z *= 40 / vh; }
+      surfHit = { sr, side: sx }; P.airJumps = 1; P.wall = null;
+      break;
+    }
+  }
+  if (surfHit && !P.surf) SFX.wall();
+  P.surf = surfHit;
   if (rampHit) {
     P.pos.y = rampY; P.vel.y = rampHit.s * rampHit.k * -P.vel.z; P.grounded = true; P.ground = null;
     if (!wasGround) { P.sinceLand = 0; P.lastAir = P.airTime; }
@@ -1094,7 +1150,7 @@ function respawn(fell) {
   const r = G.respawn || spawn;
   P.pos.set(r.x, r.y + .01, r.z); P.vel.set(0, 0, 0);
   P.mom = 0; P.wall = null; P.mantle = null; P.grounded = false; P.ground = null; P.combo = 0;
-  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9; P.slide = null; P.slideBuf = 9; P.lastSlide = 9; P.h = H_STAND; P.ramp = null; P.airJumps = 1; P.flip = 0;
+  P.airTime = 0; P.lastAir = 0; P.sinceLand = 9; P.jumpBuf = 9; P.slide = null; P.slideBuf = 9; P.lastSlide = 9; P.h = H_STAND; P.ramp = null; P.surf = null; P.airJumps = 1; P.flip = 0;
   G.yaw = r.yaw; G.pitch = -0.08;
   if (fell) { G.falls++; SFX.fall(); flash('으악!'); }
 }
@@ -1290,6 +1346,7 @@ function frame(now) {
     const bobY = moving ? Math.sin(P.bob) * .045 : 0;
     let rollT = 0;
     if (P.wall) { const rx = Math.cos(G.yaw), rz = -Math.sin(G.yaw); rollT = -(P.wall.nx * rx + P.wall.nz * rz) * .16; }
+    else if (P.surf) rollT = -P.surf.side * Math.cos(G.yaw) * .22;
     G.roll += (rollT - G.roll) * Math.min(1, dt * 8);
     G.eye += (P.h - .15 - G.eye) * Math.min(1, dt * 14);
     const shake = reduceMotion ? 0 : clamp((vh - 18) / 16, 0, 1) * .03;
