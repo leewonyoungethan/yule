@@ -74,7 +74,7 @@ ul.how{margin:10px 0 0;padding-left:18px;font-size:15px}
     </div>
     <div class="box">
       <h2>소리와 손</h2>
-      <div class="row"><button class="btn" id="mute" aria-pressed="false">소리 끄기</button><input type="range" id="vol" min="0" max="1" step="0.01" value="0.85" aria-label="소리 크기"></div>
+      <div class="row"><button class="btn" id="mute" aria-pressed="false">소리 끄기</button><input type="range" id="vol" min="0" max="1.6" step="0.01" value="1" aria-label="소리 크기"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="auto" aria-pressed="false">자동 부수기</button><button class="btn" id="sweep">조각 치우기</button></div>
       <ul class="how">
         <li>톡 누르기: 바삭 하고 금이 가요</li>
@@ -140,11 +140,11 @@ function cen(s){let x=0,y=0;for(const p of s){x+=p[0];y+=p[1]}return[x/s.length,
 function left(){let s=0;for(const t of tiles)s+=Math.max(0,cfg.L.length-t.li-t.dmg*.4);return s/(tiles.length*cfg.L.length)}
 
 /* ---------- 소리 ---------- */
-let AC=null,MG,NB,vol=.85,muted=false,hasPan=false;
+let AC=null,MG,NB,vol=1,muted=false,hasPan=false;
 function au(){
   if(AC){if(AC.state==='suspended')AC.resume();return}
   try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
-  hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();const cp=AC.createDynamicsCompressor();cp.threshold.value=-14;cp.ratio.value=4;MG.connect(cp);cp.connect(AC.destination);
+  hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();const bo=AC.createGain();bo.gain.value=2.2;const cp=AC.createDynamicsCompressor();cp.threshold.value=-20;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.001;cp.release.value=.08;MG.connect(bo);bo.connect(cp);cp.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
 }
 function setVol(){if(MG)MG.gain.setTargetAtTime(muted?0:vol,AC.currentTime,.03)}
@@ -155,9 +155,10 @@ function filt(type,f,q){const b=AC.createBiquadFilter();b.type=type;b.frequency.
 function link(dest,...n){for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);n[n.length-1].connect(dest)}
 /* 바삭: 아주 짧은 고음 잡음 + 가끔 낮은 '톡' */
 function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;const t=AC.currentTime+d,o=out(x+rnd(-30,30));
-  link(o,nz(t,.05),filt('bandpass',rnd(2400,8500),rnd(1.2,4.5)),env(t,a*rnd(.25,.7),rnd(.004,.022)));
-  if(Math.random()<.4)link(o,nz(t,.06),filt('bandpass',rnd(700,1700),rnd(3,8)),env(t,a*rnd(.2,.45),rnd(.02,.05)))}
-function burst(x,i){if(!AC)return;const n=8+i*34;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.3),Math.min(.5,-Math.log(1-Math.random()*.99)*.07*(1+i)),true)}
+  link(o,nz(t,.01),filt('highpass',rnd(1500,3000),.7),env(t,a*rnd(.5,.9),rnd(.002,.005)));
+  link(o,nz(t,.05),filt('bandpass',rnd(3000,10000),rnd(.8,3)),env(t,a*rnd(.5,1),rnd(.005,.025)));
+  if(Math.random()<.5)link(o,nz(t,.06),filt('bandpass',rnd(800,1900),rnd(3,7)),env(t,a*rnd(.35,.65),rnd(.015,.04)))}
+function burst(x,i){if(!AC)return;const n=14+i*55;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.3),Math.min(.5,-Math.log(1-Math.random()*.99)*.07*(1+i)),true)}
 function tick(x,a=.5){if(!AC||budget--<=0)return;const t=AC.currentTime,o=out(x);link(o,nz(t,.02),filt('highpass',rnd(3500,6000),.7),env(t,a*rnd(.1,.25),rnd(.004,.01)));link(o,nz(t,.04),filt('bandpass',rnd(1200,2400),5),env(t,a*.15,.025))}
 function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.4);f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(700,t+.12);f.frequency.exponentialRampToValueAtTime(160,t+.35);link(out(x),nz(t,.45),f,env(t,.55*i,.38,.02))}
 function gloop(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator();o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(260,t+.18);link(MG,o,env(t,.4,.35,.01));o.start(t);o.stop(t+.4);link(MG,nz(t,.5),filt('lowpass',600,1),env(t,.35,.45,.02));for(let k=0;k<5;k++)plop(rnd(.05,.5))}
@@ -166,12 +167,12 @@ function brush(){if(!AC)return;const t=AC.currentTime,f=filt('bandpass',1800,.6)
 
 /* ---------- 부수기 ---------- */
 function hurt(t,v,x){if(t.li>=cfg.L.length)return;const o=t.dmg;t.dmg+=v;
-  if(o<.3&&t.dmg>=.3)crk(x,.9);if(o<.75&&t.dmg>=.75)crk(x,.7);if(t.dmg>=1)fall(t)}
+  if(o<.3&&t.dmg>=.3){crk(x,1);crk(x,.8,.01)}if(o<.75&&t.dmg>=.75){crk(x,.9);crk(x,.7,.015)}if(t.dmg>=1)fall(t)}
 function hit(x,y,rad,amt){for(const t of tiles){if(t.li>=cfg.L.length)continue;const[cx,cy]=cen(tileScreen(t)),d=Math.hypot(cx-x,cy-y);if(d<rad)hurt(t,amt*(1-d/rad)*rnd(.5,1.3),cx)}}
 function fall(t){const s=tileScreen(t),[cx,cy]=cen(s);
   flakes.push({pts:s.map(p=>[p[0]-cx,p[1]-cy]),x:cx,y:cy,vx:(cx-C.x)*.035+rnd(-1,1),vy:rnd(-3.5,-1),r:0,vr:rnd(-.18,.18),c:shade(cfg.L[t.li],t.sh),dots:t.dots,sp:cfg.sp,gl:cfg.gl,land:FY+rnd(-R*.04,R*.32),on:false});
   if(flakes.length>520)flakes.splice(0,flakes.length-520);
-  t.li++;t.dmg=t.li<cfg.L.length?.15:0;crk(cx,1);
+  t.li++;t.dmg=t.li<cfg.L.length?.15:0;crk(cx,1);crk(cx,.9,.012);crk(cx,.7,.03);
   if(!stripped&&left()<.03){stripped=true;st.b++;save();if(auto.on)auto.dipAt=performance.now()+1600}}
 function pdown(id,x,y){if(dip.on)return false;if(!pip(x,y))return false;
   const sg=2*(R*.55)**2;ptrs.set(id,{x,y,lx:x,ly:y,t0:performance.now(),w:P.map(p=>Math.exp(-((p.x-x)**2+(p.y-y)**2)/sg)),o:P.map(p=>[p.x-x,p.y-y]),dep:0,sp:0});
@@ -217,7 +218,7 @@ function step(now){
   cent();
   for(const q of ptrs.values()){q.dep+=(1-q.dep)*.05;const held=(now-q.t0)/1000,v=Math.hypot(q.x-q.lx,q.y-q.ly);q.sp+=(v-q.sp)*.3;
     if(held>.15)hit(q.x,q.y,R*(.2+Math.min(.75,held*.45)),.03);
-    if(v>1.5){hit(q.x,q.y,R*.2,v*.012);for(const t of tiles){if(t.li>=cfg.L.length||t.dmg<.55)continue;const[cx,cy]=cen(tileScreen(t));if(Math.hypot(cx-q.x,cy-q.y)<R*.22)hurt(t,v*.03,cx)}}
+    if(v>1.5){if(lf>.05)for(let k=0;k<Math.min(4,v*.25);k++)crk(q.x,.8,rnd(0,.015));hit(q.x,q.y,R*.2,v*.012);for(const t of tiles){if(t.li>=cfg.L.length||t.dmg<.55)continue;const[cx,cy]=cen(tileScreen(t));if(Math.hypot(cx-q.x,cy-q.y)<R*.22)hurt(t,v*.03,cx)}}
     q.lx=q.x;q.ly=q.y}
   for(const f of flakes){if(f.on)continue;f.vy+=.45;f.x+=f.vx;f.y+=f.vy;f.r+=f.vr;f.vx*=.99;if(f.y>=f.land&&f.vy>0){if(f.vy>3){f.vy*=-.3;f.vx*=.6;f.vr*=.5;tick(f.x,Math.min(1,f.vy/6))}else{f.y=f.land;f.on=true;tick(f.x,.3)}}}
   drips=drips.filter(d=>{d.vy+=.35;d.y+=d.vy;if(d.y>potY()+R*.05){if(Math.random()<.5)plop(0,.08);return false}return d.y<H});
@@ -265,7 +266,7 @@ function draw(now){
   for(const d of drips){g.fillStyle=d.c;g.beginPath();g.ellipse(d.x,d.y,d.r*.7,d.r,0,0,TAU);g.fill()}
   for(const f of flakes)if(!(f.on&&f.land<FY))flake(f);
 }
-function loop(now){budget=10;if(W){autoStep(now);dipStep();step(now);draw(now);$('left').textContent=`남은 껍질 ${Math.round(left()*100)}%`;$('done').textContent=`다 깬 왁뿌볼 ${st.b}개`}requestAnimationFrame(loop)}
+function loop(now){budget=20;if(W){autoStep(now);dipStep();step(now);draw(now);$('left').textContent=`남은 껍질 ${Math.round(left()*100)}%`;$('done').textContent=`다 깬 왁뿌볼 ${st.b}개`}requestAnimationFrame(loop)}
 
 /* ---------- 조절판 ---------- */
 const orb=b=>`background:radial-gradient(circle at 35% 30%,${shade(b.L[0],.35)},${b.L[0]} 55%,${shade(b.L[0],-.2)})`;
