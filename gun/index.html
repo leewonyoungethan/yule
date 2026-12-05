@@ -163,10 +163,12 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
   <div class="wrap">
     <header>
       <h1>총 게임: <span>듀얼 아레나</span></h1>
-      <p>1인칭으로 하는 결투 슈팅 게임이에요. 처음이면 쉬움부터 해 보세요. 쉬움에서는 봇이 느리고 잘 못 맞혀요. 맞지 않고 3초 넘게 버티면 체력이 다시 차요. 무기고에서 주무기, 보조무기, 유틸을 하나씩 골라 상대 봇과 겨뤄요. 다섯 라운드를 먼저 이기면 승리해요.</p>
+      <p>1인칭으로 하는 결투 슈팅 게임이에요. 처음이면 쉬움부터 해 보세요. 조준이 어려우면 조준 도움을 강함으로, 자동 사격을 켬으로 두세요. 조준점이 적에게 붙고, 적에게 닿으면 저절로 쏴요. 쉬움에서는 봇이 느리고 잘 못 맞혀요. 맞지 않고 3초 넘게 버티면 체력이 다시 차요. 무기고에서 주무기, 보조무기, 유틸을 하나씩 골라 상대 봇과 겨뤄요. 다섯 라운드를 먼저 이기면 승리해요.</p>
       <div class="opts">
         <div class="seg" id="mode"><button data-v="1">1대1</button><button data-v="2">2대2</button></div>
         <div class="seg" id="diff"><button data-v="0">쉬움</button><button data-v="1">보통</button><button data-v="2">어려움</button></div>
+        <label>조준 도움 <span class="seg" id="aa"><button data-v="0">끔</button><button data-v="1">보통</button><button data-v="2">강함</button></span></label>
+        <label>자동 사격 <span class="seg" id="af"><button data-v="0">끔</button><button data-v="1">켬</button></span></label>
         <label>시점 감도 <input type="range" id="sens" min="0.3" max="3" step="0.1" value="1"> <span id="sensv">1.0</span></label>
       </div>
     </header>
@@ -283,9 +285,9 @@ function iconCanvas(fn,box){const cv=document.createElement('canvas');cv.width=3
  c.save();c.translate(.8,1.2);c.globalAlpha=.25;fn(c);c.restore();fn(c);return cv}
 
 /* ===== 무기고 메뉴 ===== */
-const CFG={p:0,s:0,u:0,mode:1,diff:0,sens:1};
+const CFG={p:0,s:0,u:0,mode:1,diff:0,sens:1,aa:2,af:touch?1:0};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('duel_cfg')||'{}'))}catch(e){}
-CFG.p=clamp(CFG.p|0,0,9);CFG.s=clamp(CFG.s|0,0,9);CFG.u=clamp(CFG.u|0,0,4);CFG.mode=CFG.mode===2?2:1;CFG.diff=clamp(CFG.diff|0,0,2);CFG.sens=clamp(+CFG.sens||1,.3,3);
+CFG.p=clamp(CFG.p|0,0,9);CFG.s=clamp(CFG.s|0,0,9);CFG.u=clamp(CFG.u|0,0,4);CFG.mode=CFG.mode===2?2:1;CFG.diff=clamp(CFG.diff|0,0,2);CFG.sens=clamp(+CFG.sens||1,.3,3);CFG.aa=clamp(CFG.aa|0,0,2);CFG.af=CFG.af?1:0;
 const saveCfg=()=>{try{localStorage.setItem('duel_cfg',JSON.stringify(CFG))}catch(e){}};
 const bar=(l,v)=>`<span>${l}</span><u><s style="width:${Math.round(clamp(v,.04,1)*100)}%"></s></u>`;
 const statHTML=d=>`<div class="st">${bar('피해',Math.sqrt(d.dmg*d.pel/110))}${bar('연사',d.rof/16)}${bar('탄창',Math.sqrt(d.mag/100))}${bar('사거리',Math.min(1,d.rng/80))}</div>`;
@@ -300,7 +302,7 @@ buildGrid($('gp'),PRI,'p');buildGrid($('gs'),SEC,'s');
 fixCard($('gm'),KNIFE.n,KNIFE.t,KNIFE.desc,drawKnife,{x0:-12,x1:22,y0:-5,y1:5});selCard($('gm'),0);
 UTIL.forEach((o,i)=>fixCard($('gu'),o.n,'×2',o.desc,c=>drawNade(c,o.id),{x0:-9,x1:9,y0:-13,y1:8},()=>{CFG.u=i;selCard($('gu'),i);pickTxt()}));selCard($('gu'),CFG.u);
 function segInit(id,key){const el=$(id);const upd=()=>[...el.children].forEach(b=>b.classList.toggle('on',+b.dataset.v===CFG[key]));el.onclick=e=>{const b=e.target.closest('button');if(!b)return;CFG[key]=+b.dataset.v;upd();saveCfg()};upd()}
-segInit('mode','mode');segInit('diff','diff');
+segInit('mode','mode');segInit('diff','diff');segInit('aa','aa');segInit('af','af');
 $('sens').value=CFG.sens;$('sensv').textContent=CFG.sens.toFixed(1);$('sens').oninput=e=>{CFG.sens=+e.target.value;$('sensv').textContent=CFG.sens.toFixed(1);saveCfg()};
 pickTxt();
 
@@ -385,7 +387,7 @@ const chest=f=>V(f.pos.x,f.pos.y+1.15,f.pos.z);
 function worldT(o,d,max){let t=max;for(const b of BOX){const h=rayBox(o,d,b);if(h!==null&&h<t)t=h}if(d.y<0){const h=-o.y/d.y;if(h<t)t=h}return t}
 function hitscan(o,d,max,sh){let t=worldT(o,d,max),hf=null,head=false;
  for(const f of FS){if(f===sh||!f.alive||f.team===sh.team)continue;const p=f.pos;
-  const big=sh===P?1.25:1;const th=raySphere(o,d,V(p.x,p.y+1.66,p.z),.24*big);if(th!==null&&th<t){t=th;hf=f;head=true}
+  const big=sh===P?[1,1.3,1.65][CFG.aa]:1;const th=raySphere(o,d,V(p.x,p.y+1.66,p.z),.24*big);if(th!==null&&th<t){t=th;hf=f;head=true}
   const hb=.33*big;const tb=rayBox(o,d,{x0:p.x-hb,x1:p.x+hb,y0:p.y,y1:p.y+1.47,z0:p.z-hb,z1:p.z+hb});if(tb!==null&&tb<t){t=tb;hf=f;head=false}}
  return{t,f:hf,head,point:o.clone().addScaledVector(d,t)}}
 function los(a,b,smoke){const d=b.clone().sub(a),L=d.length();if(L<.01)return true;d.divideScalar(L);if(worldT(a,d,L)<L-.05)return false;
@@ -655,20 +657,23 @@ function pollPad(){let pads=[];try{pads=navigator.getGamepads?navigator.getGamep
  else if(P){if(pr(9))setPause(true);else{if(pr(0))P.wantJump=true;if(pr(2))reload(P);if(pr(3))setSlot(P,(P.slot+1)%3);if(pr(4))setSlot(P,(P.slot+2)%3);if(pr(1)){setSlot(P,2);P.swapT=0;swing(P)}if(pr(5))throwUtil(P);if(pr(12))setSlot(P,0);if(pr(13))setSlot(P,1)}}
  PAD.prev=g.buttons.map((x,i)=>b(i))}
 
-function aimAssist(f,dt){const e=eye(f);let best=null,bo=.2;for(const t of FS){if(!t.alive||t.team===f.team)continue;const c=chest(t),v=c.clone().sub(e),dy=wrapA(Math.atan2(-v.x,-v.z)-f.yaw),dp=Math.atan2(v.y,Math.hypot(v.x,v.z))-f.pitch,o=Math.hypot(dy,dp);
-  if(o<bo&&los(e,c,true)){bo=o;best=[dy,dp]}}if(!best)return;const k=Math.min(1,dt*(touch?5:3.5))*(1-bo/.2*.5);f.yaw+=best[0]*k;f.pitch+=best[1]*k*.7}
+function aimAssist(f,dt){f.aaOn=false;const cone=[0,.2,.38][CFG.aa];if(!cone)return;const e=eye(f);let best=null,bo=cone;
+ for(const t of FS){if(!t.alive||t.team===f.team)continue;for(const hy of[1.15,1.6]){const c=V(t.pos.x,t.pos.y+hy,t.pos.z),v=c.clone().sub(e),dy=wrapA(Math.atan2(-v.x,-v.z)-f.yaw),dp=Math.atan2(v.y,Math.hypot(v.x,v.z))-f.pitch,o=Math.hypot(dy,dp);
+  if(hy===1.6&&CFG.aa<2)continue;if(o<bo&&los(e,c,true)){bo=o;best=[dy,dp,Math.hypot(v.x,v.z)]}}}
+ if(!best)return;const mouse=!(touch||PAD.last),str=[0,4,10][CFG.aa]*(mouse?.35:1),k=Math.min(1,dt*str*(1-bo/cone*.6));f.yaw+=best[0]*k;f.pitch+=best[1]*k*.8;
+ f.aaOn=bo<Math.max(.035,.5/Math.max(best[2],1))+.02}
 function playerUpdate(dt){const f=P;
  if(PAD.on){const z=zoomNow(),c=x=>Math.sign(x)*x*x;LOOK.x+=c(PAD.rx)*3.4*CFG.sens*dt/z;LOOK.y+=c(PAD.ry)*2.6*CFG.sens*dt/z}
  if(f.alive){f.yaw-=LOOK.x;f.pitch=clamp(f.pitch-LOOK.y,-1.45,1.45)}LOOK.x=LOOK.y=0;
  f.calm=(f.calm||0)+dt;if(f.alive&&state==='fight'&&f.calm>3.5&&f.hp<100)f.hp=Math.min(100,f.hp+8*dt);
- if(f.alive&&state==='fight'&&(touch||PAD.last)&&f.slot<2)aimAssist(f,dt);
+ if(f.alive&&state==='fight'&&f.slot<2)aimAssist(f,dt);else f.aaOn=false;
  let mx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),mz=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0);
  if(TCH.moveId!==null){mx=TCH.mx;mz=-TCH.my}if(PAD.on&&(PAD.lx||PAD.ly)){mx=PAD.lx;mz=-PAD.ly}
  const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}
  const g=curG(f),spd=6.5*(g?g.d.mv:1.15)*(f.ads?.6:1),fx=-Math.sin(f.yaw),fz=-Math.cos(f.yaw),rx=Math.cos(f.yaw),rz=-Math.sin(f.yaw);
  let wx=(fx*mz+rx*mx)*spd,wz=(fz*mz+rz*mx)*spd;if(state==='count'||!f.alive){wx=wz=0;f.wantJump=false}
  f.ads=f.alive&&(MS.r||TCH.ads||PAD.ads);
- const trig=MS.l||TCH.fire||PAD.fire,edge=(trig&&!prevTrig)||TCH.edge;prevTrig=trig;TCH.edge=false;
+ const auto=CFG.af&&f.aaOn,trig=MS.l||TCH.fire||PAD.fire||auto,edge=(trig&&!prevTrig)||TCH.edge||auto;prevTrig=trig;TCH.edge=false;
  if(state==='fight'&&trig&&f.alive){const before=g?g.mag:0;tryFire(f,edge);if(g&&g.mag<before)rumble(.05,.25+Math.min(.7,g.d.kick*8))}
  physics(f,wx,wz,dt)}
 
