@@ -163,7 +163,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
   <div class="wrap">
     <header>
       <h1>총 게임: <span>듀얼 아레나</span></h1>
-      <p>1인칭으로 하는 결투 슈팅 게임이에요. 무기고에서 주무기, 보조무기, 유틸을 하나씩 골라 상대 봇과 겨뤄요. 다섯 라운드를 먼저 이기면 승리해요.</p>
+      <p>1인칭으로 하는 결투 슈팅 게임이에요. 처음이면 쉬움부터 해 보세요. 쉬움에서는 봇이 느리고 잘 못 맞혀요. 맞지 않고 3초 넘게 버티면 체력이 다시 차요. 무기고에서 주무기, 보조무기, 유틸을 하나씩 골라 상대 봇과 겨뤄요. 다섯 라운드를 먼저 이기면 승리해요.</p>
       <div class="opts">
         <div class="seg" id="mode"><button data-v="1">1대1</button><button data-v="2">2대2</button></div>
         <div class="seg" id="diff"><button data-v="0">쉬움</button><button data-v="1">보통</button><button data-v="2">어려움</button></div>
@@ -243,7 +243,7 @@ const UTIL=[
  {n:'화염병',id:'molo',desc:'깨진 자리에 5초 동안 불이 붙어요.'},
  {n:'지뢰',id:'mine',desc:'발밑에 설치. 상대가 밟으면 터져요.'},
 ];
-const DIFF=[{n:'쉬움',react:.7,turn:3.2,err:.055,head:.08,semi:.55},{n:'보통',react:.38,turn:7,err:.026,head:.22,semi:.8},{n:'어려움',react:.2,turn:14,err:.012,head:.4,semi:1}];
+const DIFF=[{n:'쉬움',react:1.1,turn:2,err:.11,head:0,semi:.4,dmg:.45,util:2.2,fov:.2},{n:'보통',react:.7,turn:3.8,err:.06,head:.08,semi:.55,dmg:.7,util:1.5,fov:-.1},{n:'어려움',react:.38,turn:7,err:.026,head:.22,semi:.8,dmg:1,util:1,fov:-.35}];
 const BOTN=['블레이즈','바이퍼','스톰','고스트','레드폭스','타이탄','코브라','팬텀'];
 
 /* ===== 2D 실루엣 (무기고 카드) ===== */
@@ -283,7 +283,7 @@ function iconCanvas(fn,box){const cv=document.createElement('canvas');cv.width=3
  c.save();c.translate(.8,1.2);c.globalAlpha=.25;fn(c);c.restore();fn(c);return cv}
 
 /* ===== 무기고 메뉴 ===== */
-const CFG={p:0,s:0,u:0,mode:1,diff:1,sens:1};
+const CFG={p:0,s:0,u:0,mode:1,diff:0,sens:1};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('duel_cfg')||'{}'))}catch(e){}
 CFG.p=clamp(CFG.p|0,0,9);CFG.s=clamp(CFG.s|0,0,9);CFG.u=clamp(CFG.u|0,0,4);CFG.mode=CFG.mode===2?2:1;CFG.diff=clamp(CFG.diff|0,0,2);CFG.sens=clamp(+CFG.sens||1,.3,3);
 const saveCfg=()=>{try{localStorage.setItem('duel_cfg',JSON.stringify(CFG))}catch(e){}};
@@ -385,8 +385,8 @@ const chest=f=>V(f.pos.x,f.pos.y+1.15,f.pos.z);
 function worldT(o,d,max){let t=max;for(const b of BOX){const h=rayBox(o,d,b);if(h!==null&&h<t)t=h}if(d.y<0){const h=-o.y/d.y;if(h<t)t=h}return t}
 function hitscan(o,d,max,sh){let t=worldT(o,d,max),hf=null,head=false;
  for(const f of FS){if(f===sh||!f.alive||f.team===sh.team)continue;const p=f.pos;
-  const th=raySphere(o,d,V(p.x,p.y+1.66,p.z),.24);if(th!==null&&th<t){t=th;hf=f;head=true}
-  const tb=rayBox(o,d,{x0:p.x-.33,x1:p.x+.33,y0:p.y,y1:p.y+1.47,z0:p.z-.33,z1:p.z+.33});if(tb!==null&&tb<t){t=tb;hf=f;head=false}}
+  const big=sh===P?1.25:1;const th=raySphere(o,d,V(p.x,p.y+1.66,p.z),.24*big);if(th!==null&&th<t){t=th;hf=f;head=true}
+  const hb=.33*big;const tb=rayBox(o,d,{x0:p.x-hb,x1:p.x+hb,y0:p.y,y1:p.y+1.47,z0:p.z-hb,z1:p.z+hb});if(tb!==null&&tb<t){t=tb;hf=f;head=false}}
  return{t,f:hf,head,point:o.clone().addScaledVector(d,t)}}
 function los(a,b,smoke){const d=b.clone().sub(a),L=d.length();if(L<.01)return true;d.divideScalar(L);if(worldT(a,d,L)<L-.05)return false;
  if(smoke)for(const s of SMOKES){const k=Math.min(1,(9-s.t)*2+.3,s.t);if(k<.3)continue;const c=s.pos,ox=c.x-a.x,oy=c.y-a.y,oz=c.z-a.z,t=clamp(ox*d.x+oy*d.y+oz*d.z,0,L),px=a.x+d.x*t-c.x,py=a.y+d.y*t-c.y,pz=a.z+d.z*t-c.z;if(px*px+py*py+pz*pz<(s.r*k)**2)return false}
@@ -535,7 +535,7 @@ function fireArea(pos,owner){const m=new THREE.Mesh(new THREE.CircleGeometry(3,2
  let y=0;for(const b of BOX)if(pos.x>b.x0&&pos.x<b.x1&&pos.z>b.z0&&pos.z<b.z1&&b.y1<=pos.y+.3)y=Math.max(y,b.y1);m.position.set(pos.x,y+.03,pos.z);scene.add(m);AREAS.push({pos:V(pos.x,y,pos.z),r:3,t:5,owner,m});SND.glass(sndVol(pos))}
 
 /* ===== 피해 ===== */
-function damage(t,dmg,a,head,wname){if(!t.alive||state!=='fight')return;dmg=Math.max(0,dmg);t.hp-=dmg;t.hitT=.08;
+function damage(t,dmg,a,head,wname){if(!t.alive||state!=='fight')return;dmg=Math.max(0,dmg);if(a&&a.isBot&&t.team===0&&a.team!==0)dmg*=DIFF[CFG.diff].dmg;if(t===P)P.calm=0;t.hp-=dmg;t.hitT=.08;
  if(t.isBot){t.alertT=2;if(a&&a!==t)t.lastSeen=a.pos.clone()}
  if(t===P){hurtT=Math.max(hurtT,wname==='불'?.15:.4);if(a&&a!==P&&wname!=='불'){SND.hurt();dirInd(a);rumble(.2,.8)}}
  if(a===P&&t!==P&&wname!=='불'){hitMark(head,t.hp<=0);dmgNum(t,dmg,head);SND.hit(head)}
@@ -564,7 +564,7 @@ let banT=0;function banner(a,b,t){$('bt').textContent=a;$('bs').textContent=b||'
 
 /* ===== 봇 AI ===== */
 function canSee(b,t){if(b.blind>0)return false;const e=eye(b),c=chest(t),d=e.distanceTo(c);if(d>120)return false;
- const fw=dirFrom(b.yaw,0),to=c.clone().sub(e).normalize();if(fw.x*to.x+fw.z*to.z<-.35&&b.alertT<=0&&d>5)return false;
+ const fw=dirFrom(b.yaw,0),to=c.clone().sub(e).normalize();if(fw.x*to.x+fw.z*to.z<DIFF[CFG.diff].fov&&b.alertT<=0&&d>5)return false;
  return los(e,c,true)||los(e,V(t.pos.x,t.pos.y+1.66,t.pos.z),true)}
 function botUpdate(b,dt){const D=DIFF[CFG.diff];b.blind-=dt;b.alertT-=dt;
  let tgt=null,best=1e9,vis=false;for(const e of FS){if(!e.alive||e.team===b.team)continue;const d=e.pos.distanceTo(b.pos),v=canSee(b,e),s=d-(v?200:0);if(s<best){best=s;tgt=e;vis=v}}
@@ -590,7 +590,7 @@ function botUpdate(b,dt){const D=DIFF[CFG.diff];b.blind-=dt;b.alertT-=dt;
   if(b.slot===2){if(td<2.5&&err<.4)tryFire(b,true);else if(td>4)setSlot(b,0)}
   else if(g){if(g.mag<=0&&g.rl<=0){const o=b.guns[1-b.slot];if(b.slot===0&&o.mag>0&&o.rl<=0)setSlot(b,1);else reload(b)}
    b.ads=g.d.zoom>=2&&td>10;if(err<.05+.6/Math.max(td,2)&&(g.d.auto||b.semiT<=0)&&td<g.d.rng*2.5+4){tryFire(b,true);b.semiT=1/g.d.rof*(1.05+R()*.7)/D.semi}}
-  b.utilT-=dt;if(b.uc>0&&b.utilT<=0&&td>7&&td<24&&UTIL[b.util].id!=='mine'){b.utilT=7+R()*8;const op=b.pitch;b.pitch=clamp(.12+td*.012,0,.6);throwUtil(b);b.pitch=op}}
+  b.utilT-=dt;if(b.uc>0&&b.utilT<=0&&td>7&&td<24&&UTIL[b.util].id!=='mine'){b.utilT=(7+R()*8)*DIFF[CFG.diff].util;const op=b.pitch;b.pitch=clamp(.12+td*.012,0,.6);throwUtil(b);b.pitch=op}}
  else{const pg=b.guns[0];if(b.slot!==0&&(pg.mag>0||pg.rl>0))setSlot(b,0);else if(g&&g.mag<g.d.mag*.6&&g.rl<=0)reload(b);
   b.utilT-=dt;if(b.uc>0&&b.utilT<=0&&UTIL[b.util].id==='mine'&&state==='fight'){b.utilT=10+R()*8;throwUtil(b)}}
  b.stuckT+=dt;if(b.stuckT>.5){if(ml>.3&&b.pos.distanceTo(b.lastPos)<.4){b.wantJump=true;b.strafe*=-1;b.pathT=0}b.lastPos.copy(b.pos);b.stuckT=0}
@@ -655,9 +655,13 @@ function pollPad(){let pads=[];try{pads=navigator.getGamepads?navigator.getGamep
  else if(P){if(pr(9))setPause(true);else{if(pr(0))P.wantJump=true;if(pr(2))reload(P);if(pr(3))setSlot(P,(P.slot+1)%3);if(pr(4))setSlot(P,(P.slot+2)%3);if(pr(1)){setSlot(P,2);P.swapT=0;swing(P)}if(pr(5))throwUtil(P);if(pr(12))setSlot(P,0);if(pr(13))setSlot(P,1)}}
  PAD.prev=g.buttons.map((x,i)=>b(i))}
 
+function aimAssist(f,dt){const e=eye(f);let best=null,bo=.2;for(const t of FS){if(!t.alive||t.team===f.team)continue;const c=chest(t),v=c.clone().sub(e),dy=wrapA(Math.atan2(-v.x,-v.z)-f.yaw),dp=Math.atan2(v.y,Math.hypot(v.x,v.z))-f.pitch,o=Math.hypot(dy,dp);
+  if(o<bo&&los(e,c,true)){bo=o;best=[dy,dp]}}if(!best)return;const k=Math.min(1,dt*(touch?5:3.5))*(1-bo/.2*.5);f.yaw+=best[0]*k;f.pitch+=best[1]*k*.7}
 function playerUpdate(dt){const f=P;
  if(PAD.on){const z=zoomNow(),c=x=>Math.sign(x)*x*x;LOOK.x+=c(PAD.rx)*3.4*CFG.sens*dt/z;LOOK.y+=c(PAD.ry)*2.6*CFG.sens*dt/z}
  if(f.alive){f.yaw-=LOOK.x;f.pitch=clamp(f.pitch-LOOK.y,-1.45,1.45)}LOOK.x=LOOK.y=0;
+ f.calm=(f.calm||0)+dt;if(f.alive&&state==='fight'&&f.calm>3.5&&f.hp<100)f.hp=Math.min(100,f.hp+8*dt);
+ if(f.alive&&state==='fight'&&(touch||PAD.last)&&f.slot<2)aimAssist(f,dt);
  let mx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),mz=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0);
  if(TCH.moveId!==null){mx=TCH.mx;mz=-TCH.my}if(PAD.on&&(PAD.lx||PAD.ly)){mx=PAD.lx;mz=-PAD.ly}
  const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}
