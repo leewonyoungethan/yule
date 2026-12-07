@@ -58,7 +58,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   </section>
   <section class="shelf" aria-label="왁뿌볼 진열대">
     <div class="tabs" id="tabs"><button data-t="food" aria-pressed="true">음식 왁뿌볼</button><button data-t="pastel" aria-pressed="false">파스텔 왁뿌볼</button>
-      <label class="vol">소리 크기 <input type="range" id="vol" min="0" max="2" step="0.01" value="1.2"></label></div>
+      <label class="vol">소리 크기 <input type="range" id="vol" min="0" max="2" step="0.01" value="1"></label></div>
     <div class="scroll" id="list"></div>
   </section>
 </div>
@@ -121,26 +121,25 @@ function shelf(){const list=SETS[tab];$('list').innerHTML=list.map((b,i)=>`<butt
 
 /* ---------- 소리 ---------- */
 /* 바삭 소리 알갱이를 미리 만들어 두고 섞어서 틀어요: 딱(순간음) + 껍질 울림(짧은 공명 3~6개) + 톡(낮은 몸통) */
-let AC=null,MG,NB,vol=1.2,muted=false,hasPan=false,GR=[],GRB=[];
-function grain(sr,big){const len=Math.floor(sr*(big?rnd(.05,.09):rnd(.018,.045))),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
-  const modes=Array.from({length:3+(Math.random()*4|0)},()=>({f:big?rnd(500,3500):rnd(1400,7500),dec:big?rnd(.006,.02):rnd(.0015,.009),a:rnd(.3,1),ph:rnd(0,TAU)}));
-  const clicks=[0];for(let k=0;k<(Math.random()*3|0)+(big?2:0);k++)clicks.push(rnd(.0015,big?.02:.008));
-  const lowF=big?rnd(90,180):rnd(160,420),lowA=big?rnd(.6,1):rnd(.15,.5),lowD=big?rnd(.012,.03):rnd(.003,.01),nd=rnd(.0006,.002),tail=rnd(.004,.012);
-  let pk=0;for(let i=0;i<len;i++){const t=i/sr;let v=0;
-    for(const c of clicks){const u=t-c;if(u>=0)v+=(Math.random()*2-1)*Math.exp(-u/nd)*(c?rnd(.4,.9):1.2)}
-    v+=(Math.random()*2-1)*.28*Math.exp(-t/tail);
-    for(const m of modes)v+=m.a*.5*Math.sin(TAU*m.f*t+m.ph)*Math.exp(-t/m.dec);
-    v+=lowA*Math.sin(TAU*lowF*t)*Math.exp(-t/lowD);
-    if(i>len-64)v*=(len-i)/64;d[i]=v;pk=Math.max(pk,Math.abs(v))}
+let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
+function grain(sr,big){const len=Math.floor(sr*(big?rnd(.025,.045):rnd(.012,.03))),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
+  const modes=Array.from({length:2+(Math.random()*3|0)},()=>({f:big?rnd(1800,5000):rnd(2800,9000),dec:rnd(.0007,.0035),a:rnd(.2,.7),ph:rnd(0,TAU)}));
+  const clicks=[0];for(let k=0;k<(Math.random()*3|0)+(big?2:0);k++)clicks.push(rnd(.001,big?.014:.006));
+  const nd=rnd(.0004,.0012),tail=rnd(.003,.01);let prev=0,pk=0;
+  for(let i=0;i<len;i++){const t=i/sr;let n=0;
+    for(const c of clicks){const u=t-c;if(u>=0)n+=(Math.random()*2-1)*Math.exp(-u/nd)*(c?rnd(.3,.7):.7)}
+    n+=(Math.random()*2-1)*.4*Math.exp(-t/tail);
+    let v=n-prev*.85;prev=n;
+    for(const m of modes)v+=m.a*.3*Math.sin(TAU*m.f*t+m.ph)*Math.exp(-t/m.dec);
+    if(i>len-48)v*=(len-i)/48;d[i]=v;pk=Math.max(pk,Math.abs(v))}
   for(let i=0;i<len;i++)d[i]/=pk;return b}
 function au(){
   if(AC){if(AC.state==='suspended')AC.resume();return}
   try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();
-  const drive=AC.createGain();drive.gain.value=2.6;const ws=AC.createWaveShaper(),cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.tanh(2.4*x)/Math.tanh(2.4)}ws.curve=cv;ws.oversample='none';const post=AC.createGain();post.gain.value=.97;
-  MG.connect(drive);drive.connect(ws);ws.connect(post);post.connect(AC.destination);
+  const mk=AC.createGain();mk.gain.value=2.4;const cp=AC.createDynamicsCompressor();cp.threshold.value=-12;cp.knee.value=8;cp.ratio.value=4;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.94;cp.connect(pg);pg.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  for(let i=0;i<40;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true));
+  for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true));
 }
 function setVol(){if(MG)MG.gain.setTargetAtTime(muted?0:vol,AC.currentTime,.03)}
 let SW=800;
@@ -151,12 +150,12 @@ function filt(type,f,q){const b=AC.createBiquadFilter();b.type=type;b.frequency.
 function link(dest,...n){for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);n[n.length-1].connect(dest)}
 function play(buf,x,a,d=0,rate=1){const t=AC.currentTime+d,s=AC.createBufferSource(),gn=AC.createGain();s.buffer=buf;s.playbackRate.value=rate;gn.gain.value=a;s.connect(gn);gn.connect(out(x));s.start(t)}
 let budget=0;
-function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*rnd(.6,1),d,rnd(.8,1.25))}
-function snap(x,a=1,d=0){if(!AC)return;play(GRB[Math.random()*GRB.length|0],x,a,d,rnd(.85,1.15));crk(x,a*.8,d+.004,true);crk(x,a*.6,d+rnd(.01,.03),true)}
-function burst(x,i){if(!AC)return;snap(x,Math.min(1,.6+i*.5));const n=16+i*60;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.55,-Math.log(1-Math.random()*.99)*.075*(1+i)),true)}
-function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.45,0,rnd(1.4,1.9))}
-function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(800,t+.12);f.frequency.exponentialRampToValueAtTime(160,t+.35);link(out(x),nz(t,.45),f,env(t,.9*i,.38,.02));
-  const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.5*i,.2,.005));o.start(t);o.stop(t+.22)}
+function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*rnd(.5,.85),d,rnd(.85,1.2))}
+function snap(x,a=1,d=0){if(!AC)return;play(GRB[Math.random()*GRB.length|0],x,a*.35,d,rnd(.9,1.15))}
+function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
+function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.2,0,rnd(1.4,1.9))}
+function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(800,t+.12);f.frequency.exponentialRampToValueAtTime(160,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
+  const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.2*i,.2,.005));o.start(t);o.stop(t+.22)}
 function plop(d=0,a=.25){if(!AC)return;const t=AC.currentTime+d,o=AC.createOscillator(),f=rnd(500,900);o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*2.2,t+.04);link(MG,o,env(t,a,.07,.003));o.start(t);o.stop(t+.09)}
 function gloop(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator();o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(260,t+.18);link(MG,o,env(t,.5,.35,.01));o.start(t);o.stop(t+.4);link(MG,nz(t,.5),filt('lowpass',600,1),env(t,.45,.45,.02));for(let k=0;k<6;k++)plop(rnd(.05,.6))}
 function brush(){if(!AC)return;const t=AC.currentTime,f=filt('bandpass',1800,.6);f.frequency.setValueAtTime(900,t);f.frequency.linearRampToValueAtTime(2600,t+.6);link(MG,nz(t,.8),f,env(t,.4,.75,.08));for(let k=0;k<40;k++)crk(rnd(0,SW),.6,rnd(0,.6),true)}
@@ -225,7 +224,7 @@ function shell(L,r1,r0,seedN,det,li,cfg){
         const uv=uvOf(a);for(const p of q){P.push(p.x-o.x,p.y-o.y,p.z-o.z);N.push(n.x,n.y,n.z);U.push(uv[0],uv[1])}}}
     const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(P,3));g.setAttribute('normal',new T3.Float32BufferAttribute(N,3));g.setAttribute('uv',new T3.Float32BufferAttribute(U,2));
     g.addGroup(0,on,0);g.addGroup(on,P.length/3-on,1);
-    const m=new T3.Mesh(g,[outM,cutM]);m.position.copy(o);m.castShadow=true;m.receiveShadow=true;m.userData={dir:cd,o:o.clone(),li,dmg:0,st:0};spin.add(m);out.push(m)}
+    const m=new T3.Mesh(g,[outM,cutM]);m.position.copy(o);m.castShadow=false;m.receiveShadow=true;m.userData={dir:cd,o:o.clone(),li,dmg:0,st:0};spin.add(m);out.push(m)}
   return{shards:out,r1,mat:outM,cut:cutM}}
 function capMesh(type){const gm=new T3.MeshStandardMaterial({color:lin('#3d9b4a'),roughness:.5}),bm=new T3.MeshStandardMaterial({color:lin('#6b4b2a'),roughness:.8}),grp=new T3.Group();
   const leaf=(sx,sz)=>{const l=new T3.Mesh(new T3.SphereGeometry(1,14,8),gm);l.scale.set(sx,.022,sz);return l};
@@ -234,8 +233,8 @@ function capMesh(type){const gm=new T3.MeshStandardMaterial({color:lin('#3d9b4a'
   grp.traverse(o=>{if(o.isMesh)o.castShadow=true});return grp}
 function clearBall(){for(const L of layers){for(const m of L.shards){if(m.parent===spin){spin.remove(m);m.geometry.dispose()}}}if(core){spin.remove(core);core.geometry.dispose()}layers=[];dents=[]}
 function buildBall(cfg){clearBall();ball=cfg;const n=cfg.L.length;
-  cfg.L.forEach((L,i)=>{const r1=1-i*.06,r0=r1-.05;layers.push(shell(L,r1,r0,i?Math.max(60,110-i*20):110,i?14:18,i,cfg))});
-  coreR=1-n*.06-.006;const cg=new T3.SphereGeometry(coreR,72,48);coreBase=Float32Array.from(cg.attributes.position.array);for(let i=0;i<coreBase.length;i+=3){const l=Math.hypot(coreBase[i],coreBase[i+1],coreBase[i+2])||1;coreBase[i]/=l;coreBase[i+1]/=l;coreBase[i+2]/=l}
+  cfg.L.forEach((L,i)=>{const r1=1-i*.04,r0=r1-.028;layers.push(shell(L,r1,r0,i?170:240,i?18:22,i,cfg))});
+  coreR=1-n*.04-.004;const cg=new T3.SphereGeometry(coreR,72,48);coreBase=Float32Array.from(cg.attributes.position.array);for(let i=0;i<coreBase.length;i+=3){const l=Math.hypot(coreBase[i],coreBase[i+1],coreBase[i+2])||1;coreBase[i]/=l;coreBase[i+1]/=l;coreBase[i+2]/=l}
   core=new T3.Mesh(cg,new T3.MeshPhysicalMaterial({color:lin(cfg.core),roughness:.5,clearcoat:.3,clearcoatRoughness:.5}));core.castShadow=true;core.receiveShadow=true;core.userData={core:1};spin.add(core);
   if(cfg.cap){const sh=layers[0].shards;let top=sh[0];for(const m of sh)if(m.userData.dir.y>top.userData.dir.y)top=m;const c=capMesh(cfg.cap);c.position.set(0,1,0).sub(top.userData.o);top.add(c)}
   stripped=false}
@@ -245,14 +244,18 @@ let fallen=[],drips=[],stripped=false,st={b:0};try{st=Object.assign(st,JSON.pars
 const save=()=>{try{localStorage.setItem('wakppu-st',JSON.stringify(st))}catch(e){}};
 const tmpQ=new Q();
 function sx(p){const v=p.clone().project(cam);return(v.x+1)/2*SW}
-function vis(m){const d=m.userData;if(d.dmg>=.75){if(!d.tq)d.tq=new Q().setFromAxisAngle(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),rnd(.06,.16));m.quaternion.copy(d.tq);m.position.copy(d.o).addScaledVector(d.dir,.03);m.scale.setScalar(.975)}else if(d.dmg>=.3)m.scale.setScalar(.978)}
-function hurt(m,v,x){const d=m.userData;if(d.st)return;const o=d.dmg;d.dmg+=v;
-  if(o<.3&&d.dmg>=.3){crk(x,1);crk(x,.8,.008)}if(o<.75&&d.dmg>=.75){crk(x,1);crk(x,.8,.012)}
-  if(d.dmg>=1)fall(m,x);else vis(m)}
-function hit(dir,li,rad,amt,x){const L=layers[li];if(!L)return;const cr=Math.cos(rad);for(const m of L.shards){const d=m.userData;if(d.st)continue;const dt=d.dir.dot(dir);if(dt<cr)continue;hurt(m,amt*(1-Math.acos(Math.min(1,dt))/rad)*rnd(.5,1.3),x)}}
+function dentAt(v){let k=0;for(const d of dents)k+=d.depth*Math.exp(-(1-v.dot(d.dir))/.05);return k}
+function vis(){}
+function updShell(){for(const L of layers)for(const m of L.shards){const d=m.userData;if(d.st)continue;const k=dentAt(d.dir),lift=d.dmg>=.85?.016:d.dmg>=.6?.006:0;
+  m.position.copy(d.o).multiplyScalar(1-k).addScaledVector(d.dir,lift);m.scale.setScalar(d.dmg>=.6?.97:d.dmg>=.3?.984:1);
+  if(d.dmg>=.85){if(!d.tq)d.tq=new Q().setFromAxisAngle(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),rnd(.04,.09));m.quaternion.copy(d.tq)}}}
+function hurt(m,v,x,cap=9){const d=m.userData;if(d.st)return;const o=d.dmg;if(o>=cap)return;d.dmg=Math.min(cap,o+v);
+  if(o<.3&&d.dmg>=.3)crk(x,rnd(.5,.9));if(o<.6&&d.dmg>=.6)crk(x,rnd(.4,.7));
+  if(d.dmg>=1)fall(m,x)}
+function hit(dir,li,rad,amt,x,cap=9){const L=layers[li];if(!L)return;const cr=Math.cos(rad);for(const m of L.shards){const d=m.userData;if(d.st)continue;const dt=d.dir.dot(dir);if(dt<cr)continue;hurt(m,amt*(1-Math.acos(Math.min(1,dt))/rad)*rnd(.5,1.3),x,cap)}}
 function fall(m,x){const d=m.userData;d.st=1;scene.attach(m);const wd=d.dir.clone().applyQuaternion(spin.getWorldQuaternion(tmpQ));
-  d.v=wd.multiplyScalar(rnd(1,2.2)).add(new V3(rnd(-.3,.3),rnd(.6,1.6),rnd(-.3,.3)));d.w=new V3(rnd(-7,7),rnd(-7,7),rnd(-7,7));fallen.push(m);
-  if(budget-->0)snap(x,.9);else crk(x,1,0,true);buzz(6);
+  d.v=wd.multiplyScalar(rnd(.15,.5)).add(new V3(rnd(-.12,.12),rnd(.05,.3),rnd(-.12,.12)));d.w=new V3(rnd(-2.5,2.5),rnd(-2.5,2.5),rnd(-2.5,2.5));m.castShadow=true;fallen.push(m);
+  crk(x,rnd(.6,.9),0,true);buzz(4);
   if(fallen.length>700){const o=fallen.shift();scene.remove(o);o.geometry.dispose()}
   if(!stripped&&left()<.03){stripped=true;st.b++;save();if(auto.on)auto.dipAt=performance.now()+1800}}
 function left(){let t=0,r=0;for(const L of layers)for(const m of L.shards){t++;if(!m.userData.st)r+=1-Math.min(1,m.userData.dmg)*.4}return t?r/t:0}
@@ -264,17 +267,17 @@ let sq=1,sqv=0;
 function pdown(id,x,y){if(dip.on)return false;const h=pick(x,y);
   if(!h){ptrs.set(id,{rot:1,x,y});return true}
   const dir=spin.worldToLocal(h.point.clone()).normalize(),isCore=!!h.object.userData.core,li=isCore?-1:h.object.userData.li;
-  const q={x,y,dir,li,core:isCore,t0:performance.now(),dent:null};ptrs.set(id,q);sqv-=.012;
-  if(isCore){q.dent={dir,depth:0,vel:0,target:.13};dents.push(q.dent);squish(x,.9)}
-  else{hit(dir,li,.32,.6,x);burst(x,.8);squish(x,.25)}
+  const q={x,y,dir,li,core:isCore,t0:performance.now(),dent:{dir,depth:0,vel:0,target:isCore?.13:.07}};dents.push(q.dent);ptrs.set(id,q);sqv-=.012;
+  if(isCore)squish(x,.8);
+  else{hit(dir,li,.3,.45,x,.95);burst(x,.55)}
   au();return true}
 function pmove(id,x,y){const q=ptrs.get(id);if(!q)return;
   if(q.rot){spin.rotation.y+=(x-q.x)*.012;spin.rotation.x=cl(spin.rotation.x+(y-q.y)*.008,-.9,.9);q.x=x;q.y=y;return}
   q.x=x;q.y=y;const h=pick(x,y);if(!h)return;const nd=spin.worldToLocal(h.point.clone()).normalize(),mv=Math.acos(Math.min(1,nd.dot(q.dir)));
-  if(h.object.userData.core){if(q.dent)q.dent.dir=nd;else{q.dent={dir:nd,depth:0,vel:0,target:.13};dents.push(q.dent)}}
-  else{const li=h.object.userData.li;if(mv>.01){hit(nd,li,.22,mv*1.4,x);const cr=Math.cos(.26);for(const m of layers[li].shards){const d=m.userData;if(!d.st&&d.dmg>.55&&d.dir.dot(nd)>cr)hurt(m,mv*3,x)}for(let k=0;k<Math.min(4,mv*60);k++)crk(x,.8,rnd(0,.015))}q.li=li}
+  q.dent.dir=nd;if(h.object.userData.core)q.dent.target=.13;
+  else{const li=h.object.userData.li;if(mv>.008){hit(nd,li,.24,mv*1.6,x,.97);const cr=Math.cos(.2);for(const m of layers[li].shards){const d=m.userData;if(!d.st&&d.dmg>.5&&d.dir.dot(nd)>cr)hurt(m,mv*2.5,x)}for(let k=0;k<Math.min(3,mv*50);k++)crk(x,rnd(.3,.6),rnd(0,.02))}q.li=li}
   q.dir=nd}
-function pup(id){const q=ptrs.get(id);if(!q)return;ptrs.delete(id);if(q.rot)return;if(q.dent)q.dent.target=0;if(q.core)squish(q.x,.5);else burst(q.x,.15)}
+function pup(id){const q=ptrs.get(id);if(!q)return;ptrs.delete(id);if(q.rot)return;if(q.dent)q.dent.target=0;if(q.core)squish(q.x,.4);else burst(q.x,.12)}
 const pos=e=>{const b=stage.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 cv.addEventListener('pointerdown',e=>{const[x,y]=pos(e);au();if(pdown(e.pointerId,x,y)){try{cv.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()}});
 cv.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId)){const[x,y]=pos(e);pmove(e.pointerId,x,y)}});
@@ -322,7 +325,8 @@ function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;budget=20;
   autoStep(now,dt);dipStep(dt);
   let pressing=false;for(const q of ptrs.values())if(!q.rot)pressing=true;
   if(!ptrs.size&&!auto.on&&!dip.on)spin.rotation.y+=dt*.12;
-  for(const q of ptrs.values()){if(q.rot||q.core)continue;const held=(now-q.t0)/1000;if(held>.15)hit(q.dir,q.li,.25+Math.min(.7,held*.45),1.5*dt,q.x)}
+  for(const q of ptrs.values()){if(q.rot||q.core)continue;const held=(now-q.t0)/1000;if(held>.12){hit(q.dir,q.li,.22+Math.min(.75,held*.5),1.1*dt,q.x,.93);if(Math.random()<22*dt*Math.max(.25,1-held*.25))crk(q.x,rnd(.25,.6),rnd(0,.03),true);
+    if(held>1.2&&Math.random()<1.5*dt){const L=layers[q.li];if(L){const c=L.shards.filter(m=>!m.userData.st&&m.userData.dmg>.9&&m.userData.dir.dot(q.dir)>.93);if(c.length)fall(c[Math.random()*c.length|0],q.x)}}}}
   sqv+=((pressing?.972:1)-sq)*.2;sqv*=.8;sq+=sqv;
   let rest=coreR;for(const L of layers){let a=0;for(const m of L.shards)if(!m.userData.st)a++;if(a/L.shards.length>.2){rest=L.r1;break}}
   const ty=rest*sq+lift;root.position.y+=(ty-root.position.y)*(dip.on?.5:.12);root.scale.set(1+(1-sq)*.6,sq,1+(1-sq)*.6);
@@ -330,10 +334,11 @@ function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;budget=20;
     const p=core.geometry.attributes.position,B=coreBase;let tot=0;for(const d of dents)tot+=d.depth;
     for(let i=0;i<p.count;i++){const ux=B[i*3],uy=B[i*3+1],uz=B[i*3+2];let k=0;for(const d of dents)k+=d.depth*Math.exp(-(1-(ux*d.dir.x+uy*d.dir.y+uz*d.dir.z))/.05);const r=coreR*(1-k+tot*.1);p.setXYZ(i,ux*r,uy*r,uz*r)}
     p.needsUpdate=true;core.geometry.computeVertexNormals();coreDirty=dents.length>0}
+  updShell();
   for(const m of fallen){const d=m.userData;if(d.sweep){m.position.x+=dt*10;continue}
     if(d.rest){if(d.qt){m.quaternion.slerp(d.qt,.2);if(--d.qn<=0)d.qt=null}continue}
-    d.v.y-=16*dt;m.position.addScaledVector(d.v,dt);tmpQ.setFromEuler(new T3.Euler(d.w.x*dt,d.w.y*dt,d.w.z*dt));m.quaternion.multiply(tmpQ);
-    if(m.position.y<.03){m.position.y=.03;if(d.v.y<-1.5){d.v.y*=-.28;d.v.x*=.55;d.v.z*=.55;d.w.multiplyScalar(.5);tick(sx(m.position),Math.min(1,-d.v.y/3))}
+    d.v.y-=10*dt;m.position.addScaledVector(d.v,dt);tmpQ.setFromEuler(new T3.Euler(d.w.x*dt,d.w.y*dt,d.w.z*dt));m.quaternion.multiply(tmpQ);
+    if(m.position.y<.03){m.position.y=.03;if(d.v.y<-1.2){d.v.y*=-.15;d.v.x*=.4;d.v.z*=.4;d.w.multiplyScalar(.3);tick(sx(m.position),Math.min(1,-d.v.y/3))}
       else{d.rest=1;tick(sx(m.position),.35);const n=d.dir.clone().applyQuaternion(m.quaternion).normalize(),up=n.y>=0;m.position.y=up?.05:.008;d.qt=new Q().setFromUnitVectors(n,new V3(0,up?1:-1,0)).multiply(m.quaternion.clone());d.qn=20}}}
   fallen=fallen.filter(m=>{if(m.userData.sweep&&m.position.x>9){scene.remove(m);m.geometry.dispose();return false}return true});
   drips=drips.filter(d=>{d.userData.v-=9*dt;d.position.y+=d.userData.v*dt;if(d.position.y<1.06+pot.position.y&&pot.visible||d.position.y<0){scene.remove(d);d.geometry.dispose();if(Math.random()<.4)plop(0,.07);return false}return true});
