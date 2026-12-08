@@ -91,6 +91,10 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
 #feed{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:13px}
 #feed div{background:#0009;border-radius:6px;padding:3px 8px;white-space:nowrap}
 #feed .bl{color:#8fb8ff}#feed .rd{color:#ff8f86}#feed em{font-style:normal;color:#ddd;margin:0 6px}
+#ring{position:absolute;left:50%;top:50%;display:none;pointer-events:none}
+#ring b{position:absolute;inset:0;border-radius:50%;border:3px solid #fff;filter:drop-shadow(0 0 1px #000a);-webkit-mask:repeating-conic-gradient(from 25deg,#000 0 40deg,#0000 0 90deg);mask:repeating-conic-gradient(from 25deg,#000 0 40deg,#0000 0 90deg)}
+#ring u{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffd34d;box-shadow:0 0 0 1px #000a;margin:-2px}
+#cross.sg .h,#cross.sg .v{display:none}
 #cross{position:absolute;left:50%;top:50%;width:0;height:0}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px #0008}
 #cross .dot{width:4px;height:4px;left:-2px;top:-2px;border-radius:50%}
@@ -156,7 +160,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
   <button id="pzb" aria-label="일시정지">II</button>
   <div id="feed"></div>
   <div id="scope"></div>
-  <div id="cross"><i class="dot"></i><i class="h" id="ch1"></i><i class="h" id="ch2"></i><i class="v" id="cv1"></i><i class="v" id="cv2"></i></div>
+  <div id="ring"><b></b><u style="left:50%;top:22%"></u><u style="left:78%;top:50%"></u><u style="left:50%;top:78%"></u><u style="left:22%;top:50%"></u></div><div id="cross"><i class="dot"></i><i class="h" id="ch1"></i><i class="h" id="ch2"></i><i class="v" id="cv1"></i><i class="v" id="cv2"></i></div>
   <div id="chg"><i id="chgi"></i></div>
   <div id="hm"><i style="transform:rotate(45deg) translateX(-11px)"></i><i style="transform:rotate(45deg) translateX(11px)"></i><i style="transform:rotate(-45deg) translateX(-11px)"></i><i style="transform:rotate(-45deg) translateX(11px)"></i></div>
   <div id="dind"><i></i></div>
@@ -444,7 +448,7 @@ const SHELLM=stdc(0xd23a2a,.5,.2),BRASS=stdc(0xd9a640,.3,1),ROCKM=stdc(0x5b6b3a,
 /* ===== 스킨 외형 장식 ===== */
 const DECOR=[],GLOWC={};
 const glowM=id=>GLOWC[id]||(GLOWC[id]=STD({color:new THREE.Color(...SKINCOL[id]).convertSRGBToLinear(),emissive:new THREE.Color(...SKINCOL[id]).convertSRGBToLinear(),emissiveIntensity:1.8,roughness:.3,metalness:.2}));
-function skinDecor(g,u,id,S,mel){const B=S.body,A=S.acc,G=glowM(id),zL=mel?-.25:u.muz.z,zm=zL*.5,top=mel?.03:.075,sc=mel?.7:1;const D=new THREE.Group();g.add(D);
+function skinDecor(g,u,id,S,mel){const B=S.body,A=S.acc,G=glowM(id),zL=mel?-.25:u.muz.z,zm=zL*.5,top=mel?.03:.075,sc=mel?.7:1;const D=new THREE.Group();g.add(D);u.decor=D;
  const cone=(r,h,m,x,y,z,rx,rz,seg)=>{const c=new THREE.Mesh(new THREE.ConeGeometry(r*sc,h*sc,seg||6),m);c.position.set(x,y,z);c.rotation.set(rx||0,0,rz||0);D.add(c);return c};
  const spin=(o,v,ax)=>{o.userData.spin=v;o.userData.ax=ax||'z';DECOR.push(o);if(DECOR.length>300)DECOR.splice(0,DECOR.length-300)};
  const ring=(r,t,m,z,y)=>{const o=new THREE.Mesh(new THREE.TorusGeometry(r*sc,t*sc,8,20),m);o.position.set(0,y??top*.4,z);D.add(o);return o};
@@ -1197,7 +1201,7 @@ function playerUpdate(dt){const f=P;
  f.crouch=!!(K.KeyC||K.ControlLeft||K.ShiftLeft||PAD.gp&&PAD.gp.buttons[1]&&PAD.gp.buttons[1].pressed);
  const g=curG(f),spd=7.2*(g?g.d.mv:f.mel.mv)*(f.ads?.68:1)*(f.ch>.5&&f.slideT<=0?.55:1)*(f.jug?.88:1)*(g&&g.chg>0?.6:1)*(g&&g.d.spin&&g.spin>0?.7:1),fx=-Math.sin(f.yaw),fz=-Math.cos(f.yaw),rx=Math.cos(f.yaw),rz=-Math.sin(f.yaw);
  let wx=(fx*mz+rx*mx)*spd,wz=(fz*mz+rz*mx)*spd;if(state==='count'||!f.alive){wx=wz=0;f.wantJump=false}
- const gbl=f.slot<2&&curG(f)&&curG(f).d.blade&&f.gbMode>0;f.ads=f.alive&&(MS.r||TCH.ads||PAD.ads)&&f.slot<2&&!gbl;
+ const gbl=f.slot<2&&curG(f)&&curG(f).d.blade&&f.gbMode>0;f.ads=f.alive&&(MS.r||TCH.ads||PAD.ads||window.__ads)&&f.slot<2&&!gbl;
  const auto=CFG.af&&f.aaOn&&!(g&&(g.d.charge||g.d.spin)),trig=MS.l||TCH.fire||PAD.fire||auto,edge=(trig&&!f.ptrig)||TCH.edge;f.ptrig=trig;TCH.edge=false;
  if(f.alive)weaponTick(f,dt,trig,edge);
  physics(f,wx,wz,dt)}
@@ -1225,7 +1229,7 @@ function updVM(dt,lookDX,lookDY){const f=P,g=curG(f),it=vm.items[f.slot];vm.item
  const sp=Math.hypot(f.vx,f.vz);vm.bob+=dt*sp*1.4;const bk=f.onGround&&f.slideT<=0?Math.min(1,sp/6):0;
  vm.sx=lerp(vm.sx,clamp(-lookDX*2,-.06,.06),Math.min(1,dt*10));vm.sy=lerp(vm.sy,clamp(lookDY*2,-.06,.06),Math.min(1,dt*10));
  const a=f.adsK,pn=POSE[poseOf(k)],ady=u.ady*VMS;let air=f.onGround?0:clamp(-f.vy*.004,-.03,.03);
- let x=lerp(pn[0],0,a)+Math.sin(vm.bob)*.011*bk*(1-a*.85)+vm.sx*(1-a*.7),y=lerp(pn[1],-ady,a)+Math.abs(Math.cos(vm.bob))*.012*bk*(1-a*.85)+vm.sy*(1-a*.7)+air-vm.land*.04,z=lerp(pn[2],pn[2]+.06,a)+vm.kick*.03;
+ let x=lerp(pn[0],0,a)+Math.sin(vm.bob)*.011*bk*(1-a*.85)+vm.sx*(1-a*.7),y=lerp(pn[1],-ady-.03,a)+Math.abs(Math.cos(vm.bob))*.012*bk*(1-a*.85)+vm.sy*(1-a*.7)+air-vm.land*.04,z=lerp(pn[2],pn[2]+.06,a)+vm.kick*.03;
  let rx=vm.kick*.09+Math.sin(vm.bob*2)*.01*bk,ry=vm.sx*.6*(1-a),rz=-vm.sx*.8*(1-a)+vm.slideK*.35;
  if(k==='bow'){rz+=lerp(.3,.05,a)}if(k==='rpg'&&a<.5)rz+=.05;
  let L=u.L?u.L.clone():V(-.02,-.06,-.25),Rh=RHAND.clone(),lVis=true,shellVis=false,loaderVis=false,arrowVis=false;
@@ -1268,6 +1272,7 @@ function updVM(dt,lookDX,lookDY){const f=P,g=curG(f),it=vm.items[f.slot];vm.item
   else if(d.rt==='bow'){const q=p;Rh=q<.5?Rh.lerp(V(.08,.2,.3),sm(seg(q,0,.5))):V(.08,.2,.3).lerp(u.nock.clone().add(V(0,-.02,.03)),sm(seg(q,.5,1)));arrowVis=q>.45&&q<.95}}
  if(k==='gunblade'){const bm=vm.gbm=lerp(vm.gbm||0,f.gbMode>0?1:0,Math.min(1,dt*10));rx+=bm*.55;rz+=bm*.5;y+=bm*.03;x-=bm*.03}
  if(k==='gunblade'&&f.knA>0&&f.gbS){const q=sm(1-f.knA/(GBM.rate*.6)),s=f.knSide;ry+=lerp(.9,-.9,q)*s;rz+=lerp(.8,-.8,q)*s;rx+=Math.sin(q*Math.PI)*.4;x+=lerp(.12,-.12,q)*s;z-=Math.sin(q*Math.PI)*.12}
+ if(u.decor)u.decor.visible=a<.4;
  // 간지 장전: 총 돌리기
  if(!u.r0){u.r0=it.rotation.clone();u.p0=it.position.clone()}it.rotation.copy(u.r0);it.position.copy(u.p0);
  if(g&&g.rl>0&&f.slot<2){const p=1-g.rl/g.rlTot,pk=poseOf(k),off=V(-.16,-.34,.14);let w0=0,w1=0,sp=0;
@@ -1423,7 +1428,7 @@ function feed(a,t,w,head){const d=document.createElement('div');const cl=f=>f&&f
  $('feed').prepend(d);setTimeout(()=>d.remove(),5000);while($('feed').children.length>5)$('feed').lastChild.remove()}
 let hudKey='';
 function hud(){if(!P||!live()&&state!=='pause')return;const g=curG(P);
- const sp=g?spreadOf(P,g):.01,gap=4+sp*innerHeight*1.1/zoomNow();
+ const sp=g?spreadOf(P,g):.01,gap=4+sp*1.6*innerHeight/(2*Math.tan(cam.fov*Math.PI/360)),pel=g&&g.d.pel>1;$('ring').style.display=pel&&$('cross').style.display!=='none'?'block':'none';$('cross').classList.toggle('sg',!!pel);if(pel){const rr=gap+6;$('ring').style.width=$('ring').style.height=rr*2+'px';$('ring').style.margin=(-rr)+'px'}
  $('ch1').style.left=(-gap-9)+'px';$('ch2').style.left=gap+'px';$('cv1').style.top=(-gap-9)+'px';$('cv2').style.top=gap+'px';
  $('cross').style.display=(g&&g.d.zoom>=3&&P.adsK>.5)||!P.alive?'none':'block';
  const cg=g&&(g.d.charge||g.d.spin)?(g.d.charge?g.chg:g.spin):0;$('chg').style.display=cg>0&&cg<1||g&&g.d.charge&&cg>=1?'block':'none';$('chgi').style.transform=`rotate(${cg*360}deg)`;$('chgi').style.borderLeftColor=cg>=1?'var(--gold)':'transparent';
@@ -1465,7 +1470,7 @@ function render(dt,lx,ly){sky.position.copy(cam.position);
  renderer.clear();renderer.render(scene,cam);renderer.clearDepth();renderer.render(vmScene,cam)}
 function loop(t){const dt=Math.min(.033,Math.max(0,(t-last)/1000));last=t;pollPad();const lx=LOOK.x,ly=LOOK.y;if(state!=='pause')update(dt);render(dt,lx,ly);hud();requestAnimationFrame(loop)}
 applyQ();setMode(CFG.mode);$('loading').remove();requestAnimationFrame(loop);
-window.__g={setSlot,reload,swing,GBM,weaponTick,get NW(){return NW},get NH(){return NH},get HOP(){return HOP},get state(){return state},get P(){return P},get FS(){return FS},get sc(){return sc},get round(){return round},startMatch,readyPick,update,K,MS,CFG,TCH,LOOK,setMode,pickMap,loadMap,findPath,get MAP(){return MAP},get BOX(){return BOX},get SPAWNS(){return SPAWNS},get PADS(){return PADS},get NW(){return NW},cellOf,bfs,get distA(){return distA},get vm(){return vm}};
+window.__g={setPause,setSlot,reload,swing,GBM,weaponTick,get NW(){return NW},get NH(){return NH},get HOP(){return HOP},get state(){return state},get P(){return P},get FS(){return FS},get sc(){return sc},get round(){return round},startMatch,readyPick,update,K,MS,CFG,TCH,LOOK,setMode,pickMap,loadMap,findPath,get MAP(){return MAP},get BOX(){return BOX},get SPAWNS(){return SPAWNS},get PADS(){return PADS},get NW(){return NW},cellOf,bfs,get distA(){return distA},get vm(){return vm}};
 }
 </script>
 </body>
