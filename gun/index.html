@@ -524,10 +524,15 @@ function buildGun(d,fp){const g=new THREE.Group(),S=skinMats(skinOf(d)),B=S.body
  case'uzi':{mkB(.04,.07,.22,B,0,.02,-.05,g);mkB(.042,.02,.18,A,0,.062,-.05,g);mkC(.009,.06,GUNM,0,.025,-.19,g,8);mkB(.034,.13,.045,A,0,-.07,-.02,g,.08);
   const mg=magG(0,-.12,-.02);mkB(.024,.2,.032,GUNM,0,-.05,0,mg,.08);mkB(.012,.03,.05,GUNM,0,-.01,-.11,g);mkB(.008,.008,.2,GUNM,.02,0,.1,g);mkB(.008,.008,.2,GUNM,-.02,0,.1,g);mkB(.048,.04,.008,GUNM,0,0,.2,g);
   P.slide=mkB(.012,.012,.03,CHROME,0,.075,-.02,g);u.L.set(0,-.12,-.03);u.muz.set(0,.025,-.22);u.ady=.06;break}
- case'gunblade':{mkB(.034,.05,.16,A,0,.015,-.05,g);mkB(.032,.11,.045,GRIPM,0,-.055,.02,g,.25);mkC(.014,.2,GUNM,0,-.005,-.14,g,10);mkC(.018,.02,A,0,-.005,-.24,g,10);
-  const bl=new THREE.Group();bl.position.set(0,.05,-.1);g.add(bl);mkB(.006,.045,.46,B,0,0,-.2,bl);mkB(.0066,.01,.44,A,0,.026,-.19,bl);const tp=mkB(.006,.03,.03,B,0,.005,-.43,bl);tp.rotation.x=Math.PI/4;mkB(.05,.02,.02,A,0,-.01,.0,bl);
-  const mg=magG(0,-.1,.02);mkB(.026,.06,.034,GUNM,0,-.02,0,mg,.25);P.slide=mkB(.012,.012,.03,CHROME,0,.045,.02,g);
-  u.L.set(-.005,-.075,.0);u.muz.set(0,-.005,-.26);u.ady=.03;break}
+ case'gunblade':{mkB(.05,.08,.22,A,0,.01,-.04,g);mkB(.04,.12,.05,GRIPM,0,-.07,.06,g,.3);mkB(.012,.03,.05,GUNM,0,-.03,.0,g);
+  const cy=new THREE.Group();cy.position.set(0,.01,-.1);g.add(cy);mkC(.034,.07,B,0,0,0,cy,12);for(let i=0;i<6;i++){const a=i/6*TAU;mkC(.007,.072,GUNM,Math.cos(a)*.021,Math.sin(a)*.021,0,cy,6)}P.cyl=cy;
+  mkC(.016,.3,GUNM,0,-.02,-.3,g,12);mkC(.022,.04,A,0,-.02,-.44,g,10);mkB(.03,.04,.3,A,0,.01,-.3,g);
+  const bl=new THREE.Group();bl.position.set(0,.05,-.14);g.add(bl);
+  mkB(.012,.11,.95,B,0,.04,-.45,bl);mkB(.013,.025,.93,A,0,.1,-.44,bl);mkB(.014,.02,.9,GUNM,0,-.005,-.43,bl);
+  const tp=new THREE.Mesh(new THREE.CylinderGeometry(0,.065,.16,4,1),B);tp.rotation.x=-Math.PI/2;tp.rotation.y=Math.PI/4;tp.scale.set(.18,1,1);tp.position.set(0,.045,-1.0);bl.add(tp);
+  for(let i=0;i<5;i++)mkB(.016,.012,.03,A,0,.0,-.15-i*.16,bl);mkB(.1,.05,.04,A,0,.03,.03,bl);mkB(.14,.02,.03,GUNM,0,.0,.05,bl);
+  const mg=magG(0,-.07,-.12);mkB(.03,.05,.05,GUNM,0,-.02,0,mg);P.slide=mkB(.014,.016,.04,CHROME,0,.055,.04,g);
+  u.L.set(0,-.04,-.3);u.muz.set(0,-.02,-.47);u.ady=.06;break}
  case'pistol':case'mp':{const sl=new THREE.Group();g.add(sl);mkB(.03,.036,.2,B,0,.032,-.07,sl);for(let i=0;i<5;i++)mkB(.031,.026,.004,GUNM,0,.032,.0+i*.008,sl);mkB(.006,.01,.006,GUNM,0,.054,-.165,sl);mkB(.016,.01,.006,GUNM,0,.054,.022,sl);P.slide=sl;
   mkB(.028,.024,.17,A,0,.005,-.06,g);mkB(.03,.11,.042,A,0,-.05,.012,g,.22);mkB(.012,.02,.03,GUNM,0,-.012,-.02,g);mkC(.008,.02,GUNM,0,.032,-.18,g);
   const mg=magG(0,-.09,.02);mkB(.024,d.k==='mp'?.16:.04,.032,GUNM,0,d.k==='mp'?-.07:-.01,0,mg,.22);if(d.k==='mp'){mkB(.02,.03,.08,GUNM,0,-.005,-.1,g);mkB(.008,.03,.1,GUNM,0,-.01,.09,g)}
@@ -579,7 +584,7 @@ function charMesh(f){const g=new THREE.Group();g.rotation.order='YXZ';const tc=f
  const head=new THREE.Group();head.position.set(0,.68,0);up.add(head);const hd=new THREE.Mesh(new THREE.SphereGeometry(.15,16,12),mats.skin);hd.position.y=.14;hd.castShadow=true;head.add(hd);
  const hm=new THREE.Mesh(new THREE.SphereGeometry(.17,16,10,0,TAU,0,Math.PI*.55),mats.helm);hm.position.y=.16;hm.castShadow=true;head.add(hm);box(.28,.06,.06,mats.glow,head,0,.15,-.14);
  const arms=[];for(const s of[-1,1]){const ua=cyl(.055,.05,1,mats.suit,up),fa=cyl(.05,.045,1,mats.vest,up),hn=box(.08,.09,.1,mats.boot,up,0,0,0);arms.push({ua,fa,hn,s})}
- const items=[gunMesh3(f.guns[0].d),gunMesh3(f.guns[1].d),buildMelee(f.mel)];for(const it of items){it.scale.setScalar(it.userData.k==='minigun'||it.userData.k==='rpg'?1.15:1.25);up.add(it)}
+ const items=[gunMesh3(f.guns[0].d),gunMesh3(f.guns[1].d),buildMelee(f.mel)];for(const it of items){it.scale.setScalar(it.userData.k==='minigun'||it.userData.k==='rpg'?1.15:it.userData.k==='gunblade'?1.4:1.25);up.add(it)}
  let crown=null;if(f.jug){crown=new THREE.Group();for(let i=0;i<5;i++){const c=new THREE.Mesh(new THREE.ConeGeometry(.035,.12,6),skinMats('gold').body);const a=i/5*TAU;c.position.set(Math.cos(a)*.13,.38,Math.sin(a)*.13);crown.add(c)}head.add(crown);g.scale.setScalar(1.22)}
  const mk=new THREE.Sprite(new THREE.SpriteMaterial({map:MARK[f.team],depthTest:false,transparent:true}));mk.scale.set(.3,.3,1);mk.position.y=2.3;mk.renderOrder=5;g.add(mk);
  scene.add(g);return{g,legs,up,head,arms,items,mats:all,mk,glow:mats.glow}}
@@ -1208,7 +1213,7 @@ const ARROWV=(()=>{const g=new THREE.Group();mkC(.004,.6,stdc(0x6b4a2a,.6,0),0,0
 function buildVM(){for(const it of vm.items)vm.hold.remove(it);vm.items=[buildGun(P.guns[0].d,true),buildGun(P.guns[1].d,true),buildMelee(P.mel)];vm.items.forEach(i=>vm.hold.add(i));
  if(vm.utilM)vm.hold.remove(vm.utilM);vm.utilM=utilMesh(UTIL[P.util].id);vm.hold.add(vm.utilM);vm.utilM.visible=false}
 const POSE={rifle:[.12,-.12,-.26],pistol:[.11,-.1,-.3],minigun:[.13,-.19,-.16],rpg:[.14,-.13,-.1],bow:[.0,-.06,-.34],melee:[.13,-.14,-.26]};
-const poseOf=k=>['pistol','revolver','mp','flare','sawed','uzi','gunblade'].includes(k)?'pistol':k==='minigun'?'minigun':k==='rpg'?'rpg':k==='bow'?'bow':['knife','katana','axe','bayonet','scythe'].includes(k)?'melee':'rifle';
+const poseOf=k=>['pistol','revolver','mp','flare','sawed','uzi'].includes(k)?'pistol':k==='minigun'?'minigun':k==='rpg'?'rpg':k==='bow'?'bow':['knife','katana','axe','bayonet','scythe'].includes(k)?'melee':'rifle';
 const RHAND=V(0,-.045,.03),ELR=V(.16,-.34,.42),ELL=V(-.26,-.32,.3);
 function dropMag(it){const m=it.userData.parts.mag;if(!m)return;const c=m.clone();c.position.copy(m.position);c.rotation.copy(m.rotation);vm.hold.add(c);vm.drops.push({m:c,v:V(-.2,-.3,.1),t:0})}
 function updVM(dt,lookDX,lookDY){const f=P,g=curG(f),it=vm.items[f.slot];vm.items.forEach((x,i)=>x.visible=i===f.slot);if(!it)return;const u=it.userData,Pp=u.parts,d=g?g.d:null,k=u.k;
