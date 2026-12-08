@@ -262,6 +262,7 @@ const PRI=[
  {id:'xbow',n:'석궁',t:'볼트 발사',dmg:105,rof:1.1,mag:1,rl:1.25,hip:.015,ads:0,rng:300,mv:.97,rec:.04,zoom:2,hs:1.6,k:'xbow',rt:'xbow',proj:'arrow',pref:26,desc:'당길 필요 없이 바로 쏘는 화살. 몸 105, 머리 168.'},
  {id:'energy',n:'에너지 소총',t:'광선 자동',dmg:19,rof:11,mag:40,rl:2.1,hip:.03,ads:.004,rng:45,auto:1,mv:.97,rec:.006,zoom:1.45,hs:1.5,k:'energy',rt:'mag',beam:1,pref:20,desc:'반동이 거의 없는 푸른 광선. 멀리서도 정확해요.'},
  {id:'flame',n:'화염방사기',t:'불꽃',dmg:7,rof:16,mag:100,rl:3,hip:.12,ads:.12,rng:9,auto:1,mv:.98,rec:0,zoom:1.05,hs:1,k:'flame',rt:'belt',flame:1,pref:5,desc:'9m 안을 태워요. 맞은 적은 잠깐 불이 붙어요.'},
+ {id:'gunblade',n:'건블레이드',t:'칼날 산탄',dmg:16,pel:7,rof:2.4,mag:4,rl:1.8,hip:.07,ads:.055,rng:9,rmin:.2,mv:1.06,rec:.06,zoom:1.15,hs:1.3,k:'gunblade',rt:'mag',kb:4,pref:5,desc:'칼날 달린 산탄총. 네 발, 가까이서 112.'},
 ];
 const SEC=[
  {id:'pistol',n:'권총',t:'반자동',dmg:26,rof:6.5,mag:12,rl:1.4,hip:.03,ads:.01,rng:30,mv:1.04,rec:.02,zoom:1.2,hs:1.5,k:'pistol',rt:'mag',pref:12,desc:'믿을 만한 보조무기.'},
@@ -270,7 +271,6 @@ const SEC=[
  {id:'sawed',n:'단축 산탄총',t:'2연발',dmg:14,pel:9,rof:4,mag:2,rl:1.8,hip:.11,ads:.1,rng:6,rmin:.15,mv:1.03,rec:.07,zoom:1.1,hs:1.2,k:'sawed',rt:'mag',pref:4,desc:'두 발이 다예요. 코앞에서는 최강.'},
  {id:'uzi',n:'우지',t:'초고속 자동',dmg:12,rof:18,mag:30,rl:1.4,hip:.06,ads:.04,rng:14,auto:1,mv:1.07,rec:.006,zoom:1.12,hs:1.4,k:'uzi',rt:'mag',pref:7,desc:'아주 빠르게 쏟아붓는 기관권총.'},
  {id:'epistol',n:'에너지 권총',t:'광선 반자동',dmg:30,rof:5,mag:10,rl:1.3,hip:.02,ads:.004,rng:40,mv:1.04,rec:.02,zoom:1.25,hs:1.55,k:'pistol',rt:'mag',beam:1,pref:15,desc:'정확한 광선 권총. 머리 46.'},
- {id:'gunblade',n:'건블레이드',t:'칼날 산탄',dmg:16,pel:7,rof:2.4,mag:3,rl:1.6,hip:.07,ads:.055,rng:9,rmin:.2,mv:1.06,rec:.06,zoom:1.15,hs:1.3,k:'gunblade',rt:'mag',kb:4,pref:5,desc:'칼날 달린 산탄 권총. 세 발, 가까이서 112.'},
  {id:'flare',n:'플레어건',t:'불꽃탄',dmg:40,rof:1.2,mag:1,rl:1.2,hip:.01,ads:.004,rng:80,mv:1.04,rec:.05,zoom:1.2,hs:1,k:'flare',rt:'single',proj:'flare',pref:14,desc:'맞으면 3초 동안 불에 타요.'},
 ];
 for(const d of[...PRI,...SEC]){d.pel=d.pel||1;d.rmin=d.rmin||.45;d.rof=d.rof||1}
@@ -1369,7 +1369,7 @@ function cycPick(key,dir){const n={p:PRI.length,s:SEC.length,m:MEL.length,u:UTIL
 /* ===== 라운드 ===== */
 let curMap=0;
 function clearWorld(){for(const p of PROJ)scene.remove(p.m);PROJ=[];for(const s of SMOKES)s.sp.forEach(x=>scene.remove(x));SMOKES=[];for(const a of AREAS)scene.remove(a.m);AREAS=[];for(const b of DYN)removeDyn(b);DYN=[];SPK.clear();PUF.clear();DUST.clear()}
-function botLo(jug){const big=AW>=32;const pp=jug?[5,7,11,0]:big?[0,1,2,8,5,0,1,6,7,3,4,11,9,10]:[0,1,3,4,5,6,11,2,7,8,0,4,9,10];return{p:pp[R()*pp.length|0],s:R()*SEC.length|0,m:R()*MEL.length|0,u:[0,1,2,3,5][R()*5|0]}}
+function botLo(jug){const big=AW>=32;const pp=jug?[5,7,11,0]:big?[0,1,2,8,5,0,1,6,7,3,4,11,9,10]:[0,1,3,4,5,6,11,2,7,8,0,4,9,10,12];return{p:pp[R()*pp.length|0],s:R()*SEC.length|0,m:R()*MEL.length|0,u:[0,1,2,3,5][R()*5|0]}}
 function startMatch(){au();applyQ();clearWorld();for(const f of FS)if(f.mesh)scene.remove(f.mesh.g);
  const mode=CFG.mode,MD=MODES[mode];let mi=CFG.map[mode];if(mi>=4)mi=R()*4|0;curMap=mi;loadMap(mode,mi);
  const names=BOTN.slice().sort(()=>R()-.5);FS=[];P=makeF(0,false,'나',CFG);FS.push(P);
