@@ -262,7 +262,7 @@ const PRI=[
  {id:'xbow',n:'석궁',t:'볼트 발사',dmg:105,rof:1.1,mag:1,rl:1.25,hip:.015,ads:0,rng:300,mv:.97,rec:.04,zoom:2,hs:1.6,k:'xbow',rt:'xbow',proj:'arrow',pref:26,desc:'당길 필요 없이 바로 쏘는 화살. 몸 105, 머리 168.'},
  {id:'energy',n:'에너지 소총',t:'광선 자동',dmg:19,rof:11,mag:40,rl:2.1,hip:.03,ads:.004,rng:45,auto:1,mv:.97,rec:.006,zoom:1.45,hs:1.5,k:'energy',rt:'mag',beam:1,pref:20,desc:'반동이 거의 없는 푸른 광선. 멀리서도 정확해요.'},
  {id:'flame',n:'화염방사기',t:'불꽃',dmg:7,rof:16,mag:100,rl:3,hip:.12,ads:.12,rng:9,auto:1,mv:.98,rec:0,zoom:1.05,hs:1,k:'flame',rt:'belt',flame:1,pref:5,desc:'9m 안을 태워요. 맞은 적은 잠깐 불이 붙어요.'},
- {id:'gunblade',n:'건블레이드',t:'총 + 칼',dmg:45,rof:3.2,mag:6,rl:2,hip:.03,ads:.03,rng:50,rmin:.45,mv:1.04,rec:.04,zoom:1,hs:1.22,k:'gunblade',rt:'mag',blade:1,pref:6,desc:'총알 45. 우클릭으로 칼날 베기 35. 총과 칼을 번갈아 써요.'},
+ {id:'gunblade',n:'건블레이드',t:'총 + 칼',dmg:45,rof:3.2,mag:6,rl:2,hip:.03,ads:.03,rng:50,rmin:.45,mv:1.04,rec:.04,zoom:1,hs:1.22,k:'gunblade',rt:'mag',blade:1,pref:6,desc:'총알 45. 한 번 맞히면 3.5초 동안 칼날 모드로 바뀌어서 좌클릭으로 돌진하며 베요(35).'},
 ];
 const SEC=[
  {id:'pistol',n:'권총',t:'반자동',dmg:26,rof:6.5,mag:12,rl:1.4,hip:.03,ads:.01,rng:30,mv:1.04,rec:.02,zoom:1.2,hs:1.5,k:'pistol',rt:'mag',pref:12,desc:'믿을 만한 보조무기.'},
@@ -274,7 +274,7 @@ const SEC=[
  {id:'flare',n:'플레어건',t:'불꽃탄',dmg:40,rof:1.2,mag:1,rl:1.2,hip:.01,ads:.004,rng:80,mv:1.04,rec:.05,zoom:1.2,hs:1,k:'flare',rt:'single',proj:'flare',pref:14,desc:'맞으면 3초 동안 불에 타요.'},
 ];
 for(const d of[...PRI,...SEC]){d.pel=d.pel||1;d.rmin=d.rmin||.45;d.rof=d.rof||1}
-const GBM={id:'gunblade',n:'건블레이드',dmg:35,back:35,rate:.45,reach:3.3,arc:.35};
+const GBM={id:'gunblade',n:'건블레이드',dmg:35,back:35,rate:.4,reach:3.6,arc:.3};
 const MEL=[
  {id:'knife',n:'나이프',t:'빠름',dmg:45,back:120,rate:.42,reach:2.6,arc:.55,mv:1.18,k:'knife',desc:'빠른 공격. 등 뒤를 찌르면 120.'},
  {id:'katana',n:'카타나',t:'돌진',dmg:70,back:70,rate:.68,reach:3.2,arc:.25,mv:1.12,k:'katana',dash:1,desc:'넓게 베요. 우클릭으로 앞으로 돌진.'},
@@ -931,6 +931,7 @@ function fire(f,g,pow){const d=g.d;g.mag--;f.mf=.05;f.prot=0;const e=eye(f);let 
  for(let i=0;i<d.pel;i++){const dir=dirFrom(f.yaw+gauss()*sp,f.pitch+gauss()*sp);
   if(d.proj){spawnProj(f,d,d.proj==='arrow'?e.clone().addScaledVector(dir,.6):mz,dir,pow);continue}
   const h=hitscan(e,dir,Math.max(d.rng*4,60),f);tracer(mz,h.point,d.pel>1?[.9,.75,.5]:d.beam?[.3,.85,1]:sc_);
+  if(h.f&&d.blade&&!(f.gbMode>0)){f.gbMode=3.5;if(f===P){SND.swish(1);banner('','칼날 모드!',.7)}}
   if(h.f){const fall=h.t>d.rng?Math.max(d.rmin,1-(h.t-d.rng)/(d.rng*1.5)):1;damage(h.f,d.dmg*(h.head?d.hs:1)*fall,f,h.head,d.n);SPK.emit(h.point.x,h.point.y,h.point.z,6,0xc02020,3,.4,9)}
   else{SPK.emit(h.point.x,h.point.y,h.point.z,5,0xffe0a0,4,.3,8);DUST.emit(h.point.x,h.point.y,h.point.z,2,0x8a8478,.6,.5,0,.4)}}
  g.bloom=Math.min(d.hip*1.2,g.bloom+d.hip*.18);flashLight.position.copy(mz);flashLight.intensity=3;
@@ -939,7 +940,7 @@ function fire(f,g,pow){const d=g.d;g.mag--;f.mf=.05;f.prot=0;const e=eye(f);let 
  if(d.bolt)g.boltT=.75;if(d.pump)g.pumpT=.5;
  SND.shot(d,f===P?1:sndVol(e)*.9);heard(f,e);if(g.mag<=0&&!d.charge)reload(f)}
 function heard(f,pos){for(const b of FS)if(b.isBot&&b.alive&&b.team!==f.team){const D=DIFF[CFG.diff];if(b.pos.distanceTo(pos)<D.hear){b.lastSeen=pos.clone().add(V((R()-.5)*3,0,(R()-.5)*3));b.lastSeenT=now;if(R()<.5)b.alertT=Math.max(b.alertT,1)}}}
-function weaponTick(f,dt,trig,edge){if(f.swapT>0||!f.alive||state!=='fight')return;
+function weaponTick(f,dt,trig,edge){if(f.swapT>0||!f.alive||state!=='fight')return;f.gbMode=Math.max(0,(f.gbMode||0)-dt);{const gg=curG(f);if(gg&&gg.d.blade&&f.slot<2&&f.gbMode>0){if(trig&&f.knT<=0){swing(f,GBM);f.vx+=dirFrom(f.yaw,0).x*6;f.vz+=dirFrom(f.yaw,0).z*6}return}}
  if(f.slot===2){if(edge||(f.isBot&&trig))swing(f);return}
  const g=f.guns[f.slot],d=g.d;
  if(g.rl>0){if(d.rt==='shell'&&g.mag>0&&edge){g.rl=0}else return}
@@ -1087,7 +1088,7 @@ function botUpdate(b,dt){const D=DIFF[CFG.diff];b.blind-=dt;b.alertT-=dt;b.jukeT
   if(b.slot===2){if(td<melee.reach*b.sc+.3&&err<.5){trig=true;edge=true}else if(td>5)setSlot(b,0);if(melee.dash&&td>4&&td<9&&b.dashCd<=0&&err<.2)dash(b)}
   else if(g){if(g.mag<=0&&g.rl<=0){const o=b.guns[1-b.slot];if(b.slot===0&&o.mag>0)setSlot(b,1);else reload(b)}
    else if(g.rl>0&&b.slot===0&&g.d.rt!=='shell'&&td<14&&b.guns[1].mag>0)setSlot(b,1);
-   b.ads=g.d.zoom>=1.4&&td>12&&!g.d.charge;if(g.d.blade&&td<3.2&&b.knT<=0)swing(b,GBM);const angSize=Math.max(.025,.45/Math.max(td,1));
+   b.ads=g.d.zoom>=1.4&&td>12&&!g.d.charge;const angSize=Math.max(.025,.45/Math.max(td,1));
    const aimOK=Math.abs(wrapA(dy_-b.yaw))<angSize+.02&&Math.abs(dp_-b.pitch)<angSize+.03;
    const inRange=g.d.flame?td<g.d.rng:g.d.pel>1?td<g.d.rng*2.2:true;
    if(g.d.charge){trig=b.seeT<b.reactT+1.2?true:!(aimOK&&g.chg>=.85);if(g.chg>=1&&aimOK)trig=false}
@@ -1142,7 +1143,7 @@ document.addEventListener('pointerlockchange',()=>{const was=locked;locked=docum
 document.addEventListener('pointerlockerror',()=>{lockOK=false});
 const zoomNow=()=>{const g=P&&curG(P);return g?lerp(1,g.d.zoom,P.adsK):1};
 addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked&&lockOK)return;const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
-renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&lockOK&&!touch){lockPointer();return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P);else if(P&&P.slot<2&&curG(P)&&curG(P).d.blade)swing(P,GBM)}});
+renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&lockOK&&!touch){lockPointer();return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
 addEventListener('mouseup',e=>{if(e.button===0)MS.l=false;if(e.button===2)MS.r=false});
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
 renderer.domElement.addEventListener('wheel',e=>{if(P&&live()){setSlot(P,(P.slot+(e.deltaY>0?1:2))%3);e.preventDefault()}},{passive:false});
@@ -1196,7 +1197,7 @@ function playerUpdate(dt){const f=P;
  f.crouch=!!(K.KeyC||K.ControlLeft||K.ShiftLeft||PAD.gp&&PAD.gp.buttons[1]&&PAD.gp.buttons[1].pressed);
  const g=curG(f),spd=7.2*(g?g.d.mv:f.mel.mv)*(f.ads?.68:1)*(f.ch>.5&&f.slideT<=0?.55:1)*(f.jug?.88:1)*(g&&g.chg>0?.6:1)*(g&&g.d.spin&&g.spin>0?.7:1),fx=-Math.sin(f.yaw),fz=-Math.cos(f.yaw),rx=Math.cos(f.yaw),rz=-Math.sin(f.yaw);
  let wx=(fx*mz+rx*mx)*spd,wz=(fz*mz+rz*mx)*spd;if(state==='count'||!f.alive){wx=wz=0;f.wantJump=false}
- const gbl=f.slot<2&&curG(f)&&curG(f).d.blade;if(gbl&&(TCH.ads||PAD.ads))swing(f,GBM);f.ads=f.alive&&(MS.r||TCH.ads||PAD.ads)&&f.slot<2&&!gbl;
+ const gbl=f.slot<2&&curG(f)&&curG(f).d.blade&&f.gbMode>0;f.ads=f.alive&&(MS.r||TCH.ads||PAD.ads)&&f.slot<2&&!gbl;
  const auto=CFG.af&&f.aaOn&&!(g&&(g.d.charge||g.d.spin)),trig=MS.l||TCH.fire||PAD.fire||auto,edge=(trig&&!f.ptrig)||TCH.edge;f.ptrig=trig;TCH.edge=false;
  if(f.alive)weaponTick(f,dt,trig,edge);
  physics(f,wx,wz,dt)}
@@ -1265,6 +1266,7 @@ function updVM(dt,lookDX,lookDY){const f=P,g=curG(f),it=vm.items[f.slot];vm.item
    L=p<.3?u.L.clone().lerp(V(0,.04,-.2),sm(seg(p,.05,.3))):p<.62?nk.clone().add(V(0,.01,0)):p<.8?nk.clone().add(V(0,.01,0)).lerp(V(0,.06,-.15),sm(seg(p,.62,.8))):V(0,.06,-.15).lerp(u.L,sm(seg(p,.82,1)));
    if(Pp.bolt3)Pp.bolt3.visible=p>.72;u.nk=nk}
   else if(d.rt==='bow'){const q=p;Rh=q<.5?Rh.lerp(V(.08,.2,.3),sm(seg(q,0,.5))):V(.08,.2,.3).lerp(u.nock.clone().add(V(0,-.02,.03)),sm(seg(q,.5,1)));arrowVis=q>.45&&q<.95}}
+ if(k==='gunblade'){const bm=vm.gbm=lerp(vm.gbm||0,f.gbMode>0?1:0,Math.min(1,dt*10));rx+=bm*.55;rz+=bm*.5;y+=bm*.03;x-=bm*.03}
  if(k==='gunblade'&&f.knA>0&&f.gbS){const q=sm(1-f.knA/(GBM.rate*.6)),s=f.knSide;ry+=lerp(.9,-.9,q)*s;rz+=lerp(.8,-.8,q)*s;rx+=Math.sin(q*Math.PI)*.4;x+=lerp(.12,-.12,q)*s;z-=Math.sin(q*Math.PI)*.12}
  // 간지 장전: 총 돌리기
  if(!u.r0){u.r0=it.rotation.clone();u.p0=it.position.clone()}it.rotation.copy(u.r0);it.position.copy(u.p0);
@@ -1463,7 +1465,7 @@ function render(dt,lx,ly){sky.position.copy(cam.position);
  renderer.clear();renderer.render(scene,cam);renderer.clearDepth();renderer.render(vmScene,cam)}
 function loop(t){const dt=Math.min(.033,Math.max(0,(t-last)/1000));last=t;pollPad();const lx=LOOK.x,ly=LOOK.y;if(state!=='pause')update(dt);render(dt,lx,ly);hud();requestAnimationFrame(loop)}
 applyQ();setMode(CFG.mode);$('loading').remove();requestAnimationFrame(loop);
-window.__g={setSlot,reload,swing,GBM,get NW(){return NW},get NH(){return NH},get HOP(){return HOP},get state(){return state},get P(){return P},get FS(){return FS},get sc(){return sc},get round(){return round},startMatch,readyPick,update,K,MS,CFG,TCH,LOOK,setMode,pickMap,loadMap,findPath,get MAP(){return MAP},get BOX(){return BOX},get SPAWNS(){return SPAWNS},get PADS(){return PADS},get NW(){return NW},cellOf,bfs,get distA(){return distA},get vm(){return vm}};
+window.__g={setSlot,reload,swing,GBM,weaponTick,get NW(){return NW},get NH(){return NH},get HOP(){return HOP},get state(){return state},get P(){return P},get FS(){return FS},get sc(){return sc},get round(){return round},startMatch,readyPick,update,K,MS,CFG,TCH,LOOK,setMode,pickMap,loadMap,findPath,get MAP(){return MAP},get BOX(){return BOX},get SPAWNS(){return SPAWNS},get PADS(){return PADS},get NW(){return NW},cellOf,bfs,get distA(){return distA},get vm(){return vm}};
 }
 </script>
 </body>
