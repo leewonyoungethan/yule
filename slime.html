@@ -85,7 +85,7 @@ const SETS={
     {n:'레몬',L:[{p:'dimples',c:'#ffe266'}],core:'#fffbe6'},
     {n:'포도',L:[{p:'plain',c:'#b59bff'},{p:'plain',c:'#e6dcff'}],core:'#d9ffbe'}]
 };
-let tab='food',pickI=0;
+let tab='food',pickI=3;
 
 /* ---------- 무늬 그리기 ---------- */
 const TC={};
@@ -96,14 +96,14 @@ function paint(L){const k=L.p+L.c;if(TC[k])return TC[k];const c=document.createE
   const blob=(px,py,r,s,col)=>{x.fillStyle=col;x.beginPath();for(let a=0;a<7;a++){const rr=r*rnd(.7,1.15);x.lineTo(px+Math.cos(a/7*TAU)*rr*s,py+Math.sin(a/7*TAU)*rr)}x.fill()};
   each(2600,(px,py,s)=>ell(px,py,rnd(1,3)*s,rnd(1,3),Math.random()<.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.035)'));
   if(L.p==='seeds'){const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(90,0,10,.3)');x.fillStyle=gr;x.fillRect(0,0,w,h);
-    for(let r=3;r<22;r++){const py=r/23*h,cs=Math.cos((.5-py/h)*Math.PI),s=1/Math.max(.2,cs),n=Math.max(3,Math.round(30*cs));for(let i=0;i<n;i++){const px=(i+(r%2)*.5)/n*w+rnd(-5,5);ell(px,py+2,5*s,7,'rgba(110,0,10,.45)');ell(px,py,3.2*s,5.2,'#ffe27a')}}}
+    for(let r=3;r<22;r+=2){const py=r/23*h,cs=Math.cos((.5-py/h)*Math.PI),s=1/Math.max(.2,cs),n=Math.max(2,Math.round(16*cs));for(let i=0;i<n;i++){const px=(i+(r%4?.5:0))/n*w+rnd(-6,6);ell(px,py,2.4*s,4,'#ffe9a0')}}}
   if(L.p==='stripes')for(let k=0;k<16;k++){const cx=k/16*w,f=y=>Math.sin(y*.05+k)*10+Math.sin(y*.13+k*2)*5;x.fillStyle='#1f5d25';x.beginPath();for(let y=0;y<=h;y+=8)x.lineTo(cx+f(y)-15,y);for(let y=h;y>=0;y-=8)x.lineTo(cx+f(y)+15,y);x.fill()}
   if(L.p==='dimples')each(9000,(px,py,s)=>ell(px,py,rnd(1.5,3)*s,rnd(1.5,3),Math.random()<.5?'rgba(255,255,255,.2)':'rgba(130,50,0,.16)'));
   if(L.p==='blush'){const gr=x.createLinearGradient(0,0,w,0);gr.addColorStop(0,'rgba(255,90,110,0)');gr.addColorStop(.38,'rgba(255,90,110,.6)');gr.addColorStop(.62,'rgba(255,90,110,.25)');gr.addColorStop(1,'rgba(255,90,110,0)');x.fillStyle=gr;x.fillRect(0,0,w,h);
     x.strokeStyle='rgba(170,70,60,.4)';x.lineWidth=3;x.beginPath();x.moveTo(w*.45,0);x.bezierCurveTo(w*.47,h*.3,w*.43,h*.7,w*.45,h);x.stroke()}
   if(L.p==='fuzz'){x.lineWidth=1;each(16000,(px,py,s)=>{x.strokeStyle=Math.random()<.5?'rgba(60,40,20,.35)':'rgba(205,175,125,.28)';x.beginPath();x.moveTo(px,py);x.lineTo(px+rnd(-4,4)*s,py+rnd(-4,4));x.stroke()})}
-  if(L.p==='kiwi'){const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,255,220,.35)');gr.addColorStop(.5,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(255,255,220,.35)');x.fillStyle=gr;x.fillRect(0,0,w,h);each(320,(px,py,s)=>ell(px,py,2.6*s,4.5,'#1d1a12',rnd(0,3)))}
-  if(L.p==='redseeds')each(150,(px,py,s)=>ell(px,py,4*s,7,'#1b1414'));
+  if(L.p==='kiwi'){const gr=x.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,255,220,.35)');gr.addColorStop(.5,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(255,255,220,.35)');x.fillStyle=gr;x.fillRect(0,0,w,h);each(120,(px,py,s)=>ell(px,py,2*s,3.5,'#2b2618',rnd(0,3)))}
+  if(L.p==='redseeds')each(60,(px,py,s)=>ell(px,py,3.5*s,6,'#2a1d1d'));
   if(L.p==='cookie'){each(3000,(px,py,s)=>ell(px,py,rnd(1,3)*s,rnd(1,3),'rgba(120,70,20,.25)'));each(110,(px,py,s)=>blob(px,py,rnd(7,14),s,'#45261a'))}
   if(L.p==='chips')each(140,(px,py,s)=>blob(px,py,rnd(4,9),s,'#4a2a18'));
   if(L.p==='sprinkles'){const cs=['#ffffff','#ffd84d','#5ec8ff','#7be07b','#b98cff','#ff6b6b'];each(760,(px,py,s)=>{x.save();x.translate(px,py);x.scale(s,1);x.rotate(rnd(0,TAU));x.fillStyle=cs[Math.random()*cs.length|0];x.fillRect(-7,-2,14,4);x.restore()})}
@@ -233,7 +233,7 @@ function capMesh(type){const gm=new T3.MeshStandardMaterial({color:lin('#3d9b4a'
   grp.traverse(o=>{if(o.isMesh)o.castShadow=true});return grp}
 function clearBall(){for(const L of layers){for(const m of L.shards){if(m.parent===spin){spin.remove(m);m.geometry.dispose()}}}if(core){spin.remove(core);core.geometry.dispose()}layers=[];dents=[]}
 function buildBall(cfg){clearBall();ball=cfg;const n=cfg.L.length;
-  cfg.L.forEach((L,i)=>{const r1=1-i*.04,r0=r1-.028;layers.push(shell(L,r1,r0,i?170:240,i?18:22,i,cfg))});
+  cfg.L.forEach((L,i)=>{const r1=1-i*.04,r0=r1-.028;layers.push(shell(L,r1,r0,i?60:85,i?18:22,i,cfg))});
   coreR=1-n*.04-.004;const cg=new T3.SphereGeometry(coreR,72,48);coreBase=Float32Array.from(cg.attributes.position.array);for(let i=0;i<coreBase.length;i+=3){const l=Math.hypot(coreBase[i],coreBase[i+1],coreBase[i+2])||1;coreBase[i]/=l;coreBase[i+1]/=l;coreBase[i+2]/=l}
   core=new T3.Mesh(cg,new T3.MeshPhysicalMaterial({color:lin(cfg.core),roughness:.5,clearcoat:.3,clearcoatRoughness:.5}));core.castShadow=true;core.receiveShadow=true;core.userData={core:1};spin.add(core);
   if(cfg.cap){const sh=layers[0].shards;let top=sh[0];for(const m of sh)if(m.userData.dir.y>top.userData.dir.y)top=m;const c=capMesh(cfg.cap);c.position.set(0,1,0).sub(top.userData.o);top.add(c)}
@@ -246,9 +246,9 @@ const tmpQ=new Q();
 function sx(p){const v=p.clone().project(cam);return(v.x+1)/2*SW}
 function dentAt(v){let k=0;for(const d of dents)k+=d.depth*Math.exp(-(1-v.dot(d.dir))/.05);return k}
 function vis(){}
-function updShell(){for(const L of layers)for(const m of L.shards){const d=m.userData;if(d.st)continue;const k=dentAt(d.dir),lift=d.dmg>=.85?.016:d.dmg>=.6?.006:0;
-  m.position.copy(d.o).multiplyScalar(1-k).addScaledVector(d.dir,lift);m.scale.setScalar(d.dmg>=.6?.97:d.dmg>=.3?.984:1);
-  if(d.dmg>=.85){if(!d.tq)d.tq=new Q().setFromAxisAngle(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),rnd(.04,.09));m.quaternion.copy(d.tq)}}}
+function updShell(){for(const L of layers)for(const m of L.shards){const d=m.userData;if(d.st)continue;const k=dentAt(d.dir),lift=d.dmg>=.85?.012:d.dmg>=.6?.004:0;
+  m.position.copy(d.o).multiplyScalar(1-k).addScaledVector(d.dir,lift);m.scale.setScalar(d.dmg>=.6?.986:d.dmg>=.3?.993:1);
+  if(d.dmg>=.85){if(!d.tq)d.tq=new Q().setFromAxisAngle(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(),rnd(.02,.05));m.quaternion.copy(d.tq)}}}
 function hurt(m,v,x,cap=9){const d=m.userData;if(d.st)return;const o=d.dmg;if(o>=cap)return;d.dmg=Math.min(cap,o+v);
   if(o<.3&&d.dmg>=.3)crk(x,rnd(.5,.9));if(o<.6&&d.dmg>=.6)crk(x,rnd(.4,.7));
   if(d.dmg>=1)fall(m,x)}
@@ -347,7 +347,7 @@ function frame(now){const dt=Math.min(.033,(now-last)/1000);last=now;budget=20;
   $('left').textContent=`남은 껍질 ${Math.round(left()*100)}%`;$('cnt').textContent=`다 깬 왁뿌볼 ${st.b}개`;
   requestAnimationFrame(frame)}
 api={dip:startDip};
-buildBall(SETS.food[0]);size();theme();$('msg').hidden=true;requestAnimationFrame(frame);
+buildBall(SETS.food[3]);size();theme();$('msg').hidden=true;requestAnimationFrame(frame);
 }
 }
 </script>
