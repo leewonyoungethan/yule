@@ -1188,7 +1188,8 @@ const zoomNow=()=>{const g=P&&curG(P);return g?lerp(1,g.d.zoom,P.adsK):1};
 addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked&&lockOK)return;const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
 renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&lockOK&&!touch){lockPointer();return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
 addEventListener('mouseup',e=>{if(e.button===0)MS.l=false;if(e.button===2)MS.r=false});
-renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('contextmenu',e=>{if(!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},{capture:true});
+addEventListener('mousedown',e=>{if(e.button===2&&live())e.preventDefault()},{capture:true});
 renderer.domElement.addEventListener('wheel',e=>{if(P&&live()){setSlot(P,(P.slot+(e.deltaY>0?1:2))%3);e.preventDefault()}},{passive:false});
 addEventListener('keydown',e=>{if(state==='menu'||state==='pick'){if(state==='pick'&&(e.code==='Enter'||e.code==='Space')){readyPick();e.preventDefault()}return}au();
  if(e.code==='Escape'||e.code==='KeyP'){if(state==='pause'){if(e.code==='KeyP')setPause(false)}else setPause(true);return}
