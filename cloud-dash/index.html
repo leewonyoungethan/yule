@@ -341,11 +341,12 @@ function builder() {
     C.turn = dx => { C.x += dx; return C; };
     C.width = w => { C.w = w; return C; };
     // 서핑 경사: 옆으로 45도 기울어진 지붕 모양. 가운데 능선 높이 y0에서 앞으로 갈수록 k만큼 낮아져요.
+    // side: 0이면 양쪽 면, 1이면 능선 오른쪽으로 내려가는 넓은 한쪽 면, -1이면 왼쪽 면
     C.surf = (len, o = {}) => {
-      const gap = o.gap ?? 3, drop = o.drop ?? 3.5, w = o.w ?? 5, k = o.k ?? .35;
+      const side = o.side ?? 0, gap = o.gap ?? 3, drop = o.drop ?? 3.5, w = o.w ?? (side ? 8 : 5), k = o.k ?? .4;
       C.x += o.dx || 0;
       const z0 = C.z - gap, y0 = C.y - drop;
-      surfs.push({ x: C.x, w, z0, z1: z0 - len, y0, k, len });
+      surfs.push({ x: C.x - side * w / 2, w, z0, z1: z0 - len, y0, k, len, side });
       C.z = z0 - len; C.y = y0 - k * len; C.sw = w; C.lo = base; C.hi = Math.max(C.hi, 28); return C;
     };
     C.out = (len = 30, o = {}) => { // 서핑 끝에서 날아와 내려앉는 넓은 발판
@@ -492,37 +493,37 @@ const LEVELS = [
       L.chain(-48, [[7,0,-3,3,3],[3,0,-3,4,5,'b'],[3,0,1.5,4,4],[7,0,1.5,3,3],[7.5,0,1.5,3,3],[4,0,2,6,6,'g']]);
     } },
 
-  /* ---------- 서핑 챌린지: 옆으로 45도 기울어진 경사면을 타요 ---------- */
-  { id: 'u1', name: '첫 서핑', target: 13, hint: '파란 경사면 옆면에 내려앉아요. 경사 쪽(능선 쪽)으로 A나 D를 누르고 있으면 떨어지지 않고 미끄러져요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out().cp().surf(40, { gap: 2, drop: 1.5 }).out().goal(); } },
-  { id: 'u2', name: '이어 타기', target: 16, hint: '경사면 끝에서 날아가 바로 다음 경사면에 옮겨 타요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25).surf(25).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(30).out().goal(); } },
-  { id: 'u3', name: '좌우 서핑', target: 18, hint: '다음 경사면이 옆으로 비켜 있어요. 날아가면서 방향을 맞춰요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: 3 }).surf(25, { dx: -3 }).out().cp().surf(25, { gap: 2, drop: 1.5, dx: -3 }).surf(25, { dx: 3 }).surf(25, { dx: 3 }).out().goal(); } },
-  { id: 'u4', name: '긴 서핑', target: 19, hint: '아주 긴 경사면이에요. 끝까지 버티면 엄청 빨라져요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(60, { gap: 2, drop: 1.5 }).out(36).cp().surf(75, { gap: 2, drop: 1.5 }).out(40).goal(); } },
-  { id: 'u5', name: '부스터 서핑', target: 15, hint: '노란 부스터로 속도를 내고 서핑을 시작해요.',
-    build(L) { const C = L.course({ icy: true }); C.boost().surf(30, { gap: 2, drop: 1.5 }).surf(30).out().cp().boost().surf(35, { gap: 2, drop: 1.5 }).surf(35).out().goal(); } },
-  { id: 'u6', name: '가파른 서핑', target: 15, hint: '능선이 가파르게 내려가요. 속도가 금방 붙어요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5, k: .5 }).surf(30, { k: .5 }).out().cp().surf(35, { gap: 2, drop: 1.5, k: .55 }).surf(35, { k: .55 }).out().goal(); } },
-  { id: 'u7', name: '좁은 서핑', target: 18, hint: '경사면 폭이 좁아요. 미세하게 조절해요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(28, { gap: 2, drop: 1.5, w: 3.2 }).surf(28, { w: 3.2 }).out().cp().surf(30, { gap: 2, drop: 1.5, w: 3 }).surf(30, { w: 3 }).out().goal(); } },
-  { id: 'u8', name: '계단 서핑', target: 19, hint: '짧은 경사면이 계단처럼 계속 이어져요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(14, { gap: 2, drop: 1.5 }).surf(14).surf(14).surf(14).out().cp().surf(14, { gap: 2, drop: 1.5 }).surf(14).surf(14).surf(14).surf(14).out().goal(); } },
-  { id: 'u9', name: '큰 낙하', target: 24, hint: '경사면 사이가 높이 차이가 커요. 떨어지며 다음 면에 정확히 내려앉아요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { gap: 6, drop: 8 }).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(25, { gap: 7, drop: 10 }).surf(25, { gap: 7, drop: 10 }).out().goal(); } },
-  { id: 'u10', name: '서핑과 점프', target: 20, hint: '서핑 끝 발판에서 점프로 다음 섬에 건너가요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out(16).leap(0).cp().surf(30, { gap: 2, drop: 1.5 }).out(16).leap(0, { dj: true }).goal(); } },
-  { id: 'u11', name: '지그재그 서핑', target: 22, hint: '경사면이 크게 좌우로 엇갈려요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: 5, gap: 5 }).surf(25, { dx: -5, gap: 5 }).out().cp().surf(25, { gap: 2, drop: 1.5 }).surf(25, { dx: -5, gap: 5 }).surf(25, { dx: 5, gap: 5 }).surf(25, { dx: -5, gap: 5 }).out().goal(); } },
-  { id: 'u12', name: '초고속 서핑', target: 14, hint: '가장 가파르고 긴 경사면에서 최고 속도로!',
-    build(L) { const C = L.course({ icy: true }); C.boost().surf(50, { gap: 2, drop: 2.5, k: .55, w: 6.5 }).out(40).cp().boost().surf(60, { gap: 2, drop: 2.5, k: .6, w: 6.5 }).out(44).goal(); } },
-  { id: 'u13', name: '서핑과 패드', target: 20, hint: '서핑 끝에서 패드로 튀어 올라 다음 경사면으로 가요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).out(12).pad(4.5).cp().surf(30, { gap: 2, drop: 1.5 }).out(12).pad(4.5).surf(30, { gap: 2, drop: 1.5 }).out().goal(); } },
-  { id: 'u14', name: '미로 서핑', target: 20, hint: '폭, 기울기, 위치가 계속 바뀌어요.',
-    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(22, { gap: 2, drop: 1.5 }).surf(22, { dx: 2.5, w: 4.5 }).surf(22, { dx: -3, k: .5 }).out().cp().surf(22, { gap: 2, drop: 1.5, w: 4 }).surf(22, { dx: 3, gap: 6, drop: 7 }).surf(22, { dx: -2.5, w: 4, k: .5 }).out().goal(); } },
-  { id: 'u15', name: '최종 서핑', target: 25, hint: '서핑 챌린지 마지막! 부스터, 긴 서핑, 큰 낙하, 좌우 이동이 모두 나와요.',
-    build(L) { const C = L.course({ icy: true }); C.boost().surf(40, { gap: 2, drop: 2.5, w: 6.5 }).surf(30, { dx: 3 }).surf(30, { gap: 7, drop: 10, dx: -3 }).out().cp().boost().surf(45, { gap: 2, drop: 2.5, k: .5, w: 6.5 }).surf(30, { dx: -4, gap: 5 }).surf(30, { dx: 4, w: 4 }).out(40).goal(); } },
+  /* ---------- 서핑 챌린지: 옆으로 기운 큰 판을 번갈아 타요 ---------- */
+  { id: 'v1', name: '큰 판 서핑', target: 13, hint: '옆으로 기운 큰 판에 내려앉아요. 판이 올라가는 쪽으로 A나 D를 누르고 있으면 붙어서 미끄러져요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(40, { gap: 2, drop: 1.5, side: 1 }).out().cp().surf(45, { gap: 2, drop: 1.5, side: -1 }).out().goal(); } },
+  { id: 'v2', name: '번갈아 타기', target: 19, hint: '오른쪽 판, 왼쪽 판이 번갈아 나와요. 날아가며 반대쪽 판으로 옮겨 타요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5, side: 1 }).surf(30, { side: -1 }).surf(30, { side: 1 }).out().cp().surf(30, { gap: 2, drop: 1.5, side: -1 }).surf(30, { side: 1 }).surf(30, { side: -1 }).out().goal(); } },
+  { id: 'v3', name: '긴 활주', target: 16, hint: '아주 긴 판이에요. 끝까지 붙어 있으면 엄청 빨라져요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(70, { gap: 2, drop: 1.5, side: 1, k: .45 }).out(40).cp().surf(80, { gap: 2, drop: 1.5, side: -1, k: .45 }).out(44).goal(); } },
+  { id: 'v4', name: '지붕 서핑', target: 20, hint: '양쪽으로 기운 지붕 모양이에요. 어느 쪽 면을 타도 돼요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5 }).surf(30).surf(30).out().cp().surf(30, { gap: 2, drop: 1.5 }).surf(30).surf(30).out().goal(); } },
+  { id: 'v5', name: '부스터 서핑', target: 14, hint: '노란 부스터로 빠르게 출발해요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().surf(40, { gap: 2, drop: 2.5, side: 1 }).surf(35, { side: -1 }).out().cp().boost().surf(40, { gap: 2, drop: 2.5, side: -1 }).surf(40, { side: 1 }).out().goal(); } },
+  { id: 'v6', name: '가파른 판', target: 20, hint: '판이 가파르게 내려가요. 속도가 금방 붙어요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(35, { gap: 2, drop: 1.5, side: 1, k: .6 }).surf(35, { side: -1, k: .6 }).out().cp().surf(40, { gap: 2, drop: 1.5, side: -1, k: .65 }).surf(40, { side: 1, k: .65 }).out().goal(); } },
+  { id: 'v7', name: '좁은 판', target: 24, hint: '판 폭이 좁아요. 미세하게 조절해요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5, side: 1, w: 5 }).surf(30, { side: -1, w: 5 }).out().cp().surf(30, { gap: 2, drop: 1.5, side: -1, w: 4.5 }).surf(30, { side: 1, w: 4.5 }).surf(30, { side: -1, w: 4.5 }).out().goal(); } },
+  { id: 'v8', name: '짧게 여러 번', target: 30, hint: '짧은 판이 빠르게 계속 바뀌어요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(16, { gap: 2, drop: 1.5, side: 1 }).surf(16, { side: -1 }).surf(16, { side: 1 }).surf(16, { side: -1 }).out().cp().surf(16, { gap: 2, drop: 1.5, side: -1 }).surf(16, { side: 1 }).surf(16, { side: -1 }).surf(16, { side: 1 }).surf(16, { side: -1 }).out().goal(); } },
+  { id: 'v9', name: '큰 낙하', target: 21, hint: '판과 판 사이 높이 차이가 커요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(30, { gap: 2, drop: 1.5, side: 1 }).surf(30, { side: -1, gap: 6, drop: 9 }).out().cp().surf(30, { gap: 2, drop: 1.5, side: -1 }).surf(30, { side: 1, gap: 7, drop: 11 }).surf(30, { side: -1, gap: 7, drop: 11 }).out().goal(); } },
+  { id: 'v10', name: '서핑과 점프', target: 17, hint: '서핑 끝 발판에서 점프로 다음 섬에 건너가요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(35, { gap: 2, drop: 1.5, side: 1 }).out(16).leap(0).cp().surf(35, { gap: 2, drop: 1.5, side: -1 }).out(16).leap(0, { dj: true }).goal(); } },
+  { id: 'v11', name: '비켜 타기', target: 40, hint: '다음 판이 옆으로 비켜 있어요. 날아가며 위치를 맞춰요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(28, { gap: 2, drop: 1.5, side: 1 }).surf(28, { side: -1, dx: 4, gap: 4 }).surf(28, { side: 1, dx: -4, gap: 4 }).out().cp().surf(28, { gap: 2, drop: 1.5, side: -1 }).surf(28, { side: 1, dx: -4, gap: 4 }).surf(28, { side: -1, dx: 4, gap: 4 }).surf(28, { side: 1, dx: -4, gap: 4 }).out().goal(); } },
+  { id: 'v12', name: '초고속 서핑', target: 13, hint: '가장 가파르고 긴 판에서 최고 속도로!',
+    build(L) { const C = L.course({ icy: true }); C.flat(3).boost().surf(60, { gap: 2, drop: 3, side: 1, k: .6, w: 10 }).out(44).cp().boost().surf(70, { gap: 2, drop: 3, side: -1, k: .65, w: 10 }).out(48).goal(); } },
+  { id: 'v13', name: '서핑과 패드', target: 21, hint: '서핑 끝에서 패드로 튀어 올라 다음 판으로 가요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(35, { gap: 2, drop: 1.5, side: 1 }).out(12).pad(4.5).cp().surf(35, { gap: 2, drop: 1.5, side: -1 }).out(12).pad(4.5).surf(35, { gap: 2, drop: 1.5, side: 1 }).out().goal(); } },
+  { id: 'v14', name: '미로 서핑', target: 16, hint: '판의 폭, 기울기, 위치, 방향이 계속 바뀌어요.',
+    build(L) { const C = L.course({ icy: true }); C.flat(2).surf(26, { gap: 2, drop: 1.5, side: 1 }).surf(26, { side: -1, w: 6, dx: 3 }).surf(26, { k: .55 }).out().cp().surf(26, { gap: 2, drop: 1.5, side: -1, w: 6 }).surf(26, { side: 1, dx: -3, gap: 6, drop: 7 }).surf(26, { side: -1, w: 6, k: .55 }).out().goal(); } },
+  { id: 'v15', name: '최종 서핑', target: 35, hint: '서핑 챌린지 마지막! 부스터, 긴 판, 큰 낙하, 번갈아 타기가 모두 나와요.',
+    build(L) { const C = L.course({ icy: true }); C.boost().surf(45, { gap: 2, drop: 2.5, side: 1 }).surf(30, { side: -1, dx: 3 }).surf(30, { side: 1, gap: 7, drop: 10, dx: -3 }).out().cp().boost().surf(50, { gap: 2, drop: 2.5, side: -1, k: .55 }).surf(30, { side: 1, dx: -3 }).surf(30, { side: -1, dx: 3, w: 6 }).out(44).goal(); } },
 
   /* ---------- 점핑 챌린지: 빠른 속도로 크게 뛰어요 ---------- */
   { id: 'j1', name: '쾌속 징검다리', target: 10, hint: '점핑 챌린지는 기본 속도가 빨라요. 발판 끝에서 뛰어요.',
@@ -557,7 +558,7 @@ const LEVELS = [
     build(L) { const C = L.course({ base: 10, hi0: 16.5, w: 4 }); C.leap(0).leap(-1).boost().leap(0, { dj: true }).cp().flat(34, { hurdles: [8, 24] }).pad(4.5).boost().leap(-1, { dj: true }).leap(0).goal(); } },
 ];
 const MODES = ['park', 'slide', 'jump'];
-LEVELS.forEach((lv, i) => { if (!lv.id) lv.id = 'p' + (i + 1); lv.mode = { p: 'park', u: 'slide', j: 'jump' }[lv.id[0]]; });
+LEVELS.forEach((lv, i) => { if (!lv.id) lv.id = 'p' + (i + 1); lv.mode = { p: 'park', v: 'slide', j: 'jump' }[lv.id[0]]; });
 const MODE_LIST = { park: [], slide: [], jump: [] };
 LEVELS.forEach((lv, i) => MODE_LIST[lv.mode].push(i));
 const nextInMode = i => { const l = MODE_LIST[LEVELS[i].mode], k = l.indexOf(i); return k < l.length - 1 ? l[k + 1] : -1; };
@@ -674,7 +675,8 @@ function buildLevel(i) {
   }
   for (const sr of surfs) {
     const x = sr.x, w = sr.w, y0 = sr.y0, y1 = sr.y0 - sr.k * sr.len, z0 = sr.z0, z1 = sr.z1, V = sr.len / 3;
-    const T0 = [x, y0, z0], L0 = [x - w, y0 - w, z0], R0 = [x + w, y0 - w, z0], T1 = [x, y1, z1], L1 = [x - w, y1 - w, z1], R1 = [x + w, y1 - w, z1];
+    const lw = sr.side > 0 ? 0 : w, rw = sr.side < 0 ? 0 : w;
+    const T0 = [x, y0, z0], L0 = [x - lw, y0 - w, z0], R0 = [x + rw, y0 - w, z0], T1 = [x, y1, z1], L1 = [x - lw, y1 - w, z1], R1 = [x + rw, y1 - w, z1];
     const pos = [], uv = [];
     const tri = (a, ua, b, ub, c, uc) => { pos.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
     tri(T0, [0, 0], L0, [1, 0], L1, [1, V]); tri(T0, [0, 0], L1, [1, V], T1, [0, V]);
@@ -1043,7 +1045,7 @@ function step(dt) {
     } else approach(inp.x * cm, inp.z * cm, (inp.len > .1 ? 60 : 45) * dt);
   } else if (P.surf) {
     // 서핑 중: 앞으로 가는 속도는 그대로 두고, 옆으로만 밀어요. 능선 쪽으로 밀면 경사면에 붙어 있어요.
-    P.vel.x = clamp(P.vel.x + inp.x * 42 * dt, -15, 15);
+    P.vel.x = clamp(P.vel.x + inp.x * 46 * dt, -16, 16);
     if (inp.z > .5) P.vel.z *= Math.max(0, 1 - 1.5 * dt);
   } else if (inp.len > .1) {
     const cap = Math.max(ms, Math.hypot(P.vel.x, P.vel.z));
@@ -1087,13 +1089,15 @@ function step(dt) {
   let surfHit = null;
   if (!land && !rampHit) for (const sr of surfs) {
     if (P.pos.z > sr.z0 || P.pos.z < sr.z1) continue;
-    const dx = P.pos.x - sr.x; if (Math.abs(dx) > sr.w) continue;
+    const dx = P.pos.x - sr.x; if (Math.abs(dx) > sr.w || (sr.side && dx * sr.side < -.05)) continue;
     const sy = sr.y0 - sr.k * (sr.z0 - P.pos.z) - Math.abs(dx);
     if (P.pos.y <= sy + .05 && P.pos.y >= sy - 1.6) {
-      P.pos.y = sy; const sx = dx < 0 ? -1 : 1, nl = Math.sqrt(2 + sr.k * sr.k), nx = sx / nl, ny = 1 / nl, nz = -sr.k / nl;
+      P.pos.y = sy; const sx = sr.side || (dx < 0 ? -1 : 1), nl = Math.sqrt(2 + sr.k * sr.k), nx = sx / nl, ny = 1 / nl, nz = -sr.k / nl;
       const vn = P.vel.x * nx + P.vel.y * ny + P.vel.z * nz;
       if (vn < 0) { P.vel.x -= vn * nx; P.vel.y -= vn * ny; P.vel.z -= vn * nz; }
-      const vh = Math.hypot(P.vel.x, P.vel.z); if (vh > 40) { P.vel.x *= 40 / vh; P.vel.z *= 40 / vh; }
+      const vh = Math.hypot(P.vel.x, P.vel.z); if (vh > 46) { P.vel.x *= 46 / vh; P.vel.z *= 46 / vh; }
+      // 한쪽 판의 꼭대기(능선)에서는 넘어가지 않게 옆으로 가는 속도를 멈춰요
+      if (sr.side && dx * sr.side < .6 && P.vel.x * sr.side < 0) P.vel.x = 0;
       surfHit = { sr, side: sx }; P.airJumps = 1; P.wall = null;
       break;
     }
