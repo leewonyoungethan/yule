@@ -200,28 +200,31 @@ const contact=(()=>{const c=document.createElement('canvas');c.width=c.height=12
 let ball=null,layers=[],core=null,coreBase=null,coreR=.8,dents=[],coreDirty=false;
 const uvOf=v=>[Math.atan2(v.z,-v.x)/TAU+.5,Math.asin(cl(v.y,-1,1))/Math.PI+.5];
 function shell(L,r1,r0,seedN,det,li,cfg){
+  /* 삼각형 조각: 거친 정이십면체 면 하나가 조각 하나. 꼭짓점을 살짝 흔들어 삼각형 모양을 제각각으로 */
   const ico=new T3.IcosahedronGeometry(1,det),A=ico.attributes.position.array,TN=A.length/9;ico.dispose();
-  const seeds=[];for(let i=0;i<seedN;i++){const y=1-2*(i+.5)/seedN,r=Math.sqrt(1-y*y),th=i*2.39996+li;seeds.push(new V3(Math.cos(th)*r+rnd(-.1,.1),y+rnd(-.1,.1),Math.sin(th)*r+rnd(-.1,.1)).normalize())}
-  const tv=[],cell=new Int32Array(TN);
-  for(let t=0;t<TN;t++){const v=[0,1,2].map(e=>new V3(A[t*9+e*3],A[t*9+e*3+1],A[t*9+e*3+2]).normalize());tv.push(v);const m=v[0].clone().add(v[1]).add(v[2]).normalize();let b=-2,bi=0;for(let s=0;s<seedN;s++){const d=m.dot(seeds[s]);if(d>b){b=d;bi=s}}cell[t]=bi}
-  const K=v=>v.x.toFixed(4)+','+v.y.toFixed(4)+','+v.z.toFixed(4),EK=(a,b)=>{const p=K(a),q=K(b);return p<q?p+'|'+q:q+'|'+p};
-  const em=new Map();for(let t=0;t<TN;t++)for(let e=0;e<3;e++){const k=EK(tv[t][e],tv[t][(e+1)%3]),l=em.get(k);l?l.push(cell[t]):em.set(k,[cell[t]])}
-  const by=Array.from({length:seedN},()=>[]);for(let t=0;t<TN;t++)by[cell[t]].push(t);
+  const rot=new Q().setFromEuler(new T3.Euler(rnd(0,TAU),rnd(0,TAU),rnd(0,TAU))),jit=new Map();
+  const K=v=>v.x.toFixed(3)+','+v.y.toFixed(3)+','+v.z.toFixed(3);
+  const J=v=>{const k=K(v);if(!jit.has(k)){const t1=new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).cross(v).normalize();jit.set(k,v.clone().addScaledVector(t1,rnd(0,.11)).normalize().applyQuaternion(rot))}return jit.get(k)};
   const base=lin(L.c),outM=new T3.MeshPhysicalMaterial({map:texOf(paint(L)),roughness:cfg.rough??.3,clearcoat:.85,clearcoatRoughness:.16,metalness:cfg.metal||0});
   const cutM=new T3.MeshStandardMaterial({color:base.clone().lerp(new T3.Color(1,1,1),.12),roughness:.6,side:T3.DoubleSide});
-  const out=[];
-  for(let s=0;s<seedN;s++){const ts=by[s];if(!ts.length)continue;
-    const cd=new V3();for(const t of ts)for(const v of tv[t])cd.add(v);cd.normalize();const o=cd.clone().multiplyScalar(r1);
+  const out=[],S=7;
+  const tuv=tri=>{const u=tri.map(uvOf),mx=Math.max(u[0][0],u[1][0],u[2][0]),mn=Math.min(u[0][0],u[1][0],u[2][0]);if(mx-mn>.5)for(const q of u)if(q[0]<.5)q[0]+=1;return u};
+  for(let t=0;t<TN;t++){
+    const Cn=[0,1,2].map(e=>J(new V3(A[t*9+e*3],A[t*9+e*3+1],A[t*9+e*3+2]).normalize()));
+    const cd=Cn[0].clone().add(Cn[1]).add(Cn[2]).normalize(),o=cd.clone().multiplyScalar(r1);
+    const G=(i,j)=>Cn[0].clone().multiplyScalar(S-i-j).addScaledVector(Cn[1],i).addScaledVector(Cn[2],j).normalize();
+    const tris=[];for(let i=0;i<S;i++)for(let j=0;j<S-i;j++){tris.push([G(i,j),G(i+1,j),G(i,j+1)]);if(i+j<S-1)tris.push([G(i+1,j),G(i+1,j+1),G(i,j+1)])}
+    for(const tr of tris){if(new V3().subVectors(tr[1],tr[0]).cross(new V3().subVectors(tr[2],tr[0])).dot(tr[0])<0){const x=tr[1];tr[1]=tr[2];tr[2]=x}}
     const P=[],N=[],U=[];const push=(v,r,n,uv)=>{P.push(v.x*r-o.x,v.y*r-o.y,v.z*r-o.z);N.push(n.x,n.y,n.z);U.push(uv[0],uv[1])};
-    const tuv=tri=>{const u=tri.map(uvOf),mx=Math.max(u[0][0],u[1][0],u[2][0]),mn=Math.min(u[0][0],u[1][0],u[2][0]);if(mx-mn>.5)for(const q of u)if(q[0]<.5)q[0]+=1;return u};
-    for(const t of ts){const tri=tv[t],u=tuv(tri);for(let e=0;e<3;e++)push(tri[e],r1,tri[e],u[e])}
+    for(const tr of tris){const u=tuv(tr);for(let e=0;e<3;e++)push(tr[e],r1,tr[e],u[e])}
     const on=P.length/3;
-    for(const t of ts){const tri=tv[t],u=tuv(tri);for(const e of[0,2,1])push(tri[e],r0,tri[e].clone().negate(),u[e])}
-    for(const t of ts){const tri=tv[t],tc=tri[0].clone().add(tri[1]).add(tri[2]).multiplyScalar(r1/3);
-      for(let e=0;e<3;e++){const a=tri[e],b=tri[(e+1)%3],l=em.get(EK(a,b));if(l.length>1&&l[0]===l[1])continue;
-        const A1=a.clone().multiplyScalar(r1),B1=b.clone().multiplyScalar(r1),A0=a.clone().multiplyScalar(r0),B0=b.clone().multiplyScalar(r0);
-        const n=new V3().subVectors(B1,A1).cross(new V3().subVectors(A0,A1)).normalize();let q=[A1,B1,B0,A1,B0,A0];if(n.dot(A1.clone().add(B1).multiplyScalar(.5).sub(tc))<0){n.negate();q=[A1,B0,B1,A1,A0,B0]}
-        const uv=uvOf(a);for(const p of q){P.push(p.x-o.x,p.y-o.y,p.z-o.z);N.push(n.x,n.y,n.z);U.push(uv[0],uv[1])}}}
+    for(const tr of tris){const u=tuv(tr);for(const e of[0,2,1])push(tr[e],r0,tr[e].clone().negate(),u[e])}
+    const edges=[[],[],[]];for(let s2=0;s2<=S;s2++){edges[0].push(G(s2,0));edges[1].push(G(S-s2,s2));edges[2].push(G(0,S-s2))}
+    const tc=cd.clone().multiplyScalar(r1);
+    for(const ed of edges)for(let s2=0;s2<S;s2++){const a=ed[s2],b=ed[s2+1];
+      const A1=a.clone().multiplyScalar(r1),B1=b.clone().multiplyScalar(r1),A0=a.clone().multiplyScalar(r0),B0=b.clone().multiplyScalar(r0);
+      const n=new V3().subVectors(B1,A1).cross(new V3().subVectors(A0,A1)).normalize();let q=[A1,B1,B0,A1,B0,A0];if(n.dot(A1.clone().add(B1).multiplyScalar(.5).sub(tc))<0){n.negate();q=[A1,B0,B1,A1,A0,B0]}
+      const uv=uvOf(a);for(const p of q){P.push(p.x-o.x,p.y-o.y,p.z-o.z);N.push(n.x,n.y,n.z);U.push(uv[0],uv[1])}}
     const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(P,3));g.setAttribute('normal',new T3.Float32BufferAttribute(N,3));g.setAttribute('uv',new T3.Float32BufferAttribute(U,2));
     g.addGroup(0,on,0);g.addGroup(on,P.length/3-on,1);
     const m=new T3.Mesh(g,[outM,cutM]);m.position.copy(o);m.castShadow=false;m.receiveShadow=true;m.userData={dir:cd,o:o.clone(),li,dmg:0,st:0};spin.add(m);out.push(m)}
@@ -233,7 +236,7 @@ function capMesh(type){const gm=new T3.MeshStandardMaterial({color:lin('#3d9b4a'
   grp.traverse(o=>{if(o.isMesh)o.castShadow=true});return grp}
 function clearBall(){for(const L of layers){for(const m of L.shards){if(m.parent===spin){spin.remove(m);m.geometry.dispose()}}}if(core){spin.remove(core);core.geometry.dispose()}layers=[];dents=[]}
 function buildBall(cfg){clearBall();ball=cfg;const n=cfg.L.length;
-  cfg.L.forEach((L,i)=>{const r1=1-i*.04,r0=r1-.028;layers.push(shell(L,r1,r0,i?60:85,i?18:22,i,cfg))});
+  cfg.L.forEach((L,i)=>{const r1=1-i*.04,r0=r1-.028;layers.push(shell(L,r1,r0,0,i?1:2,i,cfg))});
   coreR=1-n*.04-.004;const cg=new T3.SphereGeometry(coreR,72,48);coreBase=Float32Array.from(cg.attributes.position.array);for(let i=0;i<coreBase.length;i+=3){const l=Math.hypot(coreBase[i],coreBase[i+1],coreBase[i+2])||1;coreBase[i]/=l;coreBase[i+1]/=l;coreBase[i+2]/=l}
   core=new T3.Mesh(cg,new T3.MeshPhysicalMaterial({color:lin(cfg.core),roughness:.5,clearcoat:.3,clearcoatRoughness:.5}));core.castShadow=true;core.receiveShadow=true;core.userData={core:1};spin.add(core);
   if(cfg.cap){const sh=layers[0].shards;let top=sh[0];for(const m of sh)if(m.userData.dir.y>top.userData.dir.y)top=m;const c=capMesh(cfg.cap);c.position.set(0,1,0).sub(top.userData.o);top.add(c)}
