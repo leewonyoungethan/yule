@@ -1179,7 +1179,7 @@ function common(f,dt){f.swapT-=dt;f.slowT=(f.slowT||0)-dt;f.spdT=(f.spdT||0)-dt;
 const K={},MS={l:false,r:false},LOOK={x:0,y:0},TCH={mx:0,my:0,fire:false,edge:false,ads:false,crouch:false,moveId:null,lookId:null,ox:0,oy:0,lx:0,ly:0,fireIds:new Map()};
 const PAD={on:false,last:false,lx:0,ly:0,rx:0,ry:0,fire:false,ads:false,crouch:false,prev:[],gp:null};
 let locked=false,lockOK=true;
-function lockPointer(){if(touch)return;try{const r=renderer.domElement.requestPointerLock&&renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{lockOK=false})}catch(e){lockOK=false}}
+function lockPointer(){if(touch)return;if(!renderer.domElement.requestPointerLock){lockOK=false;return}try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{lockOK=false})}catch(e){lockOK=false}setTimeout(()=>{if(!locked)lockOK=false},450)}
 function unlockPointer(){try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}}
 const live=()=>state==='fight'||state==='count'||state==='roundEnd';
 document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===renderer.domElement;if(was&&!locked&&live())setPause(true)});
