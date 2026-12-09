@@ -1183,10 +1183,12 @@ function lockPointer(){if(touch)return;if(!renderer.domElement.requestPointerLoc
 function unlockPointer(){try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}}
 const live=()=>state==='fight'||state==='count'||state==='roundEnd';
 document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===renderer.domElement;if(was&&!locked&&live())setPause(true)});
-document.addEventListener('pointerlockerror',()=>{lockOK=false});
+document.addEventListener('pointerlockerror',()=>{lockOK=false});document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)lockOK=true});
+document.addEventListener('mouseleave',()=>{MS.l=MS.r=false});addEventListener('mouseout',e=>{if(!e.relatedTarget){MS.l=MS.r=false}});
+addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&touch&&typeof setPC==='function'){setPC(1);banner('','컴퓨터 모드 켬',.8)}},{capture:true});
 const zoomNow=()=>{const g=P&&curG(P);return g?lerp(1,g.d.zoom,P.adsK):1};
-addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked&&lockOK)return;const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
-renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&lockOK&&!touch){lockPointer();return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
+addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked){MS.l=!!(e.buttons&1);MS.r=!!(e.buttons&2);if(lockOK)return}const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
+renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&!touch){const first=lockOK;lockPointer();if(first)return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
 addEventListener('mouseup',e=>{if(e.button===0)MS.l=false;if(e.button===2)MS.r=false});
 document.addEventListener('contextmenu',e=>{if(!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},{capture:true});
 addEventListener('mousedown',e=>{if(e.button===2&&live())e.preventDefault()},{capture:true});
