@@ -33,7 +33,8 @@ h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0}
 .shelf{margin-top:14px;background:var(--card);border-radius:24px;padding:14px 14px 10px}
 .tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .tabs button{background:transparent;border:2px solid var(--line);color:inherit;font-size:17px}
-.vol{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
+.snd{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.snd button{min-height:44px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer}.snd button[aria-pressed=true]{background:#35261f;border-color:#35261f;color:#fff}
+.vol{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
 .vol input{width:140px;accent-color:var(--acc);height:44px}
 .scroll{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 8px}
 .item{flex:none;scroll-snap-align:start;width:92px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:18px;border:2px solid transparent;background:transparent;color:inherit;font:inherit;cursor:pointer}
@@ -41,7 +42,7 @@ h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0}
 .item img{width:70px;height:70px;display:block}
 .item b{font-size:16px;line-height:1.1}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-@media(max-width:600px){.stage{height:62vh;border-radius:20px}.tools button{padding:0 12px;font-size:14px}.vol{margin-left:0;width:100%}.vol input{flex:1}}
+@media(max-width:600px){.stage{height:62vh;border-radius:20px}.tools button{padding:0 12px;font-size:14px}.snd{margin-left:0}.vol{margin-left:0;width:100%}.vol input{flex:1}}
 </style>
 </head>
 <body>
@@ -58,6 +59,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   </section>
   <section class="shelf" aria-label="왁뿌볼 진열대">
     <div class="tabs" id="tabs"><button data-t="food" aria-pressed="true">음식 왁뿌볼</button><button data-t="pastel" aria-pressed="false">파스텔 왁뿌볼</button>
+      <span class="snd" id="snd"><button data-s="wax">왁스 뽀득</button><button data-s="thin">얇게 바스락</button><button data-s="crisp">바삭</button></span>
       <label class="vol">소리 크기 <input type="range" id="vol" min="0" max="2" step="0.01" value="1"></label></div>
     <div class="scroll" id="list"></div>
   </section>
@@ -117,29 +119,36 @@ function thumb(b){const c=document.createElement('canvas');c.width=c.height=140;
   if(b.cap){x.fillStyle='#3f9a46';for(let i=0;i<(b.cap==='berry'?5:1);i++){x.save();x.translate(70,18);x.rotate(b.cap==='berry'?(i-2)*.5:.5);x.beginPath();x.ellipse(0,0,6,15,0,0,TAU);x.fill();x.restore()}x.fillStyle='#6b4b2a';x.fillRect(67,6,6,12)}
   return c.toDataURL()}
 function shelf(){const list=SETS[tab];$('list').innerHTML=list.map((b,i)=>`<button class="item" data-i="${i}" aria-pressed="${i===pickI}"><img alt="" src="${b.th||(b.th=thumb(b))}"><b>${b.n}</b></button>`).join('');
-  for(const bt of $('tabs').querySelectorAll('button'))bt.setAttribute('aria-pressed',bt.dataset.t===tab)}
+  for(const bt of $('tabs').querySelectorAll('button[data-t]'))bt.setAttribute('aria-pressed',bt.dataset.t===tab)}
 
 /* ---------- 소리 ---------- */
 /* 바삭 소리 알갱이를 미리 만들어 두고 섞어서 틀어요: 딱(순간음) + 껍질 울림(짧은 공명 3~6개) + 톡(낮은 몸통) */
 let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
-function grain(sr,big){const len=Math.floor(sr*(big?rnd(.025,.045):rnd(.012,.03))),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
-  const modes=Array.from({length:2+(Math.random()*3|0)},()=>({f:big?rnd(1800,5000):rnd(2800,9000),dec:rnd(.0007,.0035),a:rnd(.2,.7),ph:rnd(0,TAU)}));
-  const clicks=[0];for(let k=0;k<(Math.random()*3|0)+(big?2:0);k++)clicks.push(rnd(.001,big?.014:.006));
-  const nd=rnd(.0004,.0012),tail=rnd(.003,.01);let prev=0,pk=0;
+/* 소리 종류: 왁스 뽀득(둔하고 두툼, 기본) / 얇게 바스락(종이처럼 얇게) / 바삭(밝고 쨍) */
+const SPS={wax:{len:[.016,.042],mf:[650,2400],md:[.0008,.003],ma:.22,nd:[.0007,.002],tail:[.005,.014],lp:2600,hp:.35,low:.45,cl:2},
+  thin:{len:[.02,.05],mf:[3200,9000],md:[.0004,.0018],ma:.08,nd:[.0002,.0006],tail:[.006,.02],lp:14000,hp:.95,low:0,cl:7},
+  crisp:{len:[.012,.03],mf:[2800,9000],md:[.0007,.0035],ma:.3,nd:[.0004,.0012],tail:[.003,.01],lp:20000,hp:.85,low:0,cl:2}};
+let SP='wax';try{SP=localStorage.getItem('wakppu-snd')||'wax'}catch(e){}if(!SPS[SP])SP='wax';
+function grain(sr,big){const c=SPS[SP],len=Math.floor(sr*rnd(...c.len)*(big?1.5:1)),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
+  const modes=Array.from({length:2+(Math.random()*3|0)},()=>({f:rnd(...c.mf)*(big?.8:1),dec:rnd(...c.md),a:rnd(.3,1),ph:rnd(0,TAU)}));
+  const clicks=[0];for(let k=0;k<(Math.random()*c.cl|0)+(big?2:0);k++)clicks.push(rnd(.001,len/sr*.6));
+  const nd=rnd(...c.nd),tail=rnd(...c.tail),lf=rnd(160,320),la=1-Math.exp(-TAU*c.lp/sr);let prev=0,y=0,pk=0;
   for(let i=0;i<len;i++){const t=i/sr;let n=0;
-    for(const c of clicks){const u=t-c;if(u>=0)n+=(Math.random()*2-1)*Math.exp(-u/nd)*(c?rnd(.3,.7):.7)}
+    for(const k of clicks){const u=t-k;if(u>=0)n+=(Math.random()*2-1)*Math.exp(-u/nd)*(k?rnd(.3,.7):.7)}
     n+=(Math.random()*2-1)*.4*Math.exp(-t/tail);
-    let v=n-prev*.85;prev=n;
-    for(const m of modes)v+=m.a*.3*Math.sin(TAU*m.f*t+m.ph)*Math.exp(-t/m.dec);
+    const h=n-prev*c.hp;prev=n;y+=la*(h-y);let v=y;
+    for(const m of modes)v+=m.a*c.ma*Math.sin(TAU*m.f*t+m.ph)*Math.exp(-t/m.dec);
+    if(c.low)v+=c.low*Math.sin(TAU*lf*t)*Math.exp(-t/.007);
     if(i>len-48)v*=(len-i)/48;d[i]=v;pk=Math.max(pk,Math.abs(v))}
   for(let i=0;i<len;i++)d[i]/=pk;return b}
+function bank(){if(!AC)return;GR=[];GRB=[];for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true))}
 function au(){
   if(AC){if(AC.state==='suspended')AC.resume();return}
   try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();
-  const mk=AC.createGain();mk.gain.value=2.4;const cp=AC.createDynamicsCompressor();cp.threshold.value=-12;cp.knee.value=8;cp.ratio.value=4;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.94;cp.connect(pg);pg.connect(AC.destination);
+  const mk=AC.createGain();mk.gain.value=2.4;const cp=AC.createDynamicsCompressor();cp.threshold.value=-16;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.86;cp.connect(pg);pg.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true));
+  bank();
 }
 function setVol(){if(MG)MG.gain.setTargetAtTime(muted?0:vol,AC.currentTime,.03)}
 let SW=800;
@@ -168,6 +177,8 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b||
 $('list').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const it=[...$('list').children],i=it.indexOf(document.activeElement);const n=it[cl(i+(e.key==='ArrowRight'?1:-1),0,it.length-1)];if(n){n.focus();n.scrollIntoView({block:'nearest',inline:'nearest'})}});
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',muted);$('mute').textContent=muted?'소리 켜기':'소리 끄기';au();setVol()};
 $('vol').oninput=e=>{vol=+e.target.value;au();setVol()};
+const sndUI=()=>{for(const b of $('snd').children)b.setAttribute('aria-pressed',b.dataset.s===SP)};sndUI();
+$('snd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SP=b.dataset.s;try{localStorage.setItem('wakppu-snd',SP)}catch(_){}sndUI();au();bank();burst(SW/2,.5)});
 shelf();
 
 /* ---------- 3D ---------- */
@@ -272,7 +283,7 @@ function pdown(id,x,y){if(dip.on)return false;const h=pick(x,y);
   const dir=spin.worldToLocal(h.point.clone()).normalize(),isCore=!!h.object.userData.core,li=isCore?-1:h.object.userData.li;
   const q={x,y,dir,li,core:isCore,t0:performance.now(),dent:{dir,depth:0,vel:0,target:isCore?.13:.07}};dents.push(q.dent);ptrs.set(id,q);sqv-=.012;
   if(isCore)squish(x,.8);
-  else{hit(dir,li,.3,.45,x,.95);burst(x,.55)}
+  else{hit(dir,li,.3,.45,x,.95);burst(x,.55);if(SP==='wax')squish(x,.4)}
   au();return true}
 function pmove(id,x,y){const q=ptrs.get(id);if(!q)return;
   if(q.rot){spin.rotation.y+=(x-q.x)*.012;spin.rotation.x=cl(spin.rotation.x+(y-q.y)*.008,-.9,.9);q.x=x;q.y=y;return}
