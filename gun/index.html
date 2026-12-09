@@ -1444,7 +1444,7 @@ function startMatch(){au();applyQ();clearWorld();for(const f of FS)if(f.mesh)sce
 function nextRound(){round++;clearWorld();const MD=MODES[CFG.mode];jugF=null;
  if(MD.jug){const bots=FS.filter(f=>f.isBot);jugF=round%2===1?bots[R()*bots.length|0]:P;for(const f of FS){f.jug=f===jugF;f.team=f===jugF?(f===P?0:1):(jugF===P?1:0)}}
  for(const f of FS){f.maxhp=f.jug?700:HPMAX;f.sc=f.jug?1.22:1;if(f.isBot&&(round===1||R()<.7||f.jug))applyLoadout(f,botLo(f.jug))}
- state='pick';pickT=round===1?25:15;unlockPointer();$('hud').hidden=true;$('pick').hidden=false;$('pkt').textContent=`라운드 ${round} · 무기 고르기`+(jugF?jugF===P?' · 이번엔 내가 저거너트!':` · 저거너트: ${jugF.name}`:'');buildPick();$('pick').scrollTop=0}
+ state='pick';document.body.classList.remove('nocur');$('lockfail').hidden=true;pickT=round===1?25:15;unlockPointer();$('hud').hidden=true;$('pick').hidden=false;$('pkt').textContent=`라운드 ${round} · 무기 고르기`+(jugF?jugF===P?' · 이번엔 내가 저거너트!':` · 저거너트: ${jugF.name}`:'');buildPick();$('pick').scrollTop=0}
 function readyPick(){if(state!=='pick')return;$('pick').hidden=true;applyLoadout(P,CFG);setupRound()}
 function setupRound(){clearWorld();for(const f of FS){if(f.mesh){scene.remove(f.mesh.g);f.mesh=null}}
  const flip=R()<.5,teams=[[],[]];FS.forEach(f=>teams[f.team].push(f));
@@ -1457,10 +1457,10 @@ function setupRound(){clearWorld();for(const f of FS){if(f.mesh){scene.remove(f.
 function endRound(w){state='roundEnd';endT=3.2;if(w>=0)sc[w]++;
  banner(w<0?'무승부':w===0?'라운드 승리!':'라운드 패배',`${sc[0]} : ${sc[1]}`,2.8);if(w>=0)(w===0?SND.win:SND.lose)()}
 function checkRound(){const a=FS.some(f=>f.team===0&&f.alive),b=FS.some(f=>f.team===1&&f.alive);if(a&&b)return;endRound(a?0:b?1:-1)}
-function matchOver(){state='over';unlockPointer();$('hud').hidden=true;const win=sc[0]>sc[1];$('otitle').textContent=win?'승리!':'패배…';$('osub').textContent=`최종 ${sc[0]} : ${sc[1]} · ${MAP.n} · ${MODES[CFG.mode].n} · 난이도 ${DIFF[CFG.diff].n}`;
+function matchOver(){document.body.classList.remove('nocur');state='over';unlockPointer();$('hud').hidden=true;const win=sc[0]>sc[1];$('otitle').textContent=win?'승리!':'패배…';$('osub').textContent=`최종 ${sc[0]} : ${sc[1]} · ${MAP.n} · ${MODES[CFG.mode].n} · 난이도 ${DIFF[CFG.diff].n}`;
  $('ok').textContent=P.kills;$('od').textContent=P.deaths;$('oh').textContent=P.hs;$('over').hidden=false}
-function toMenu(){state='menu';unlockPointer();$('menu').hidden=false;$('over').hidden=true;$('pause').hidden=true;$('pick').hidden=true;$('hud').hidden=true;clearWorld();for(const f of FS)if(f.mesh)f.mesh.g.visible=false;menuInfo()}
-function setPause(v){if(v){if(!live())return;pausedFrom=state;state='pause';unlockPointer();$('pscore').textContent=`라운드 ${round} · ${sc[0]} : ${sc[1]}`;$('pause').hidden=false}
+function toMenu(){document.body.classList.remove('nocur');state='menu';unlockPointer();$('menu').hidden=false;$('over').hidden=true;$('pause').hidden=true;$('pick').hidden=true;$('hud').hidden=true;clearWorld();for(const f of FS)if(f.mesh)f.mesh.g.visible=false;menuInfo()}
+function setPause(v){document.body.classList.remove('nocur');if(v){if(!live())return;pausedFrom=state;state='pause';unlockPointer();$('pscore').textContent=`라운드 ${round} · ${sc[0]} : ${sc[1]}`;$('pause').hidden=false}
  else if(state==='pause'){state=pausedFrom;$('pause').hidden=true;lockPointer()}}
 $('start').onclick=startMatch;$('again').onclick=startMatch;$('arm').onclick=toMenu;$('quit').onclick=toMenu;function setPC(v){CFG.pc=v?1:0;touch=touchHW&&!v;document.body.classList.toggle('touch',touch);$('pcm').classList.toggle('on',!!v);$('pcm').querySelector('b').textContent=v?'켬':'끔';for(const k in TCH)if(typeof TCH[k]==='boolean')TCH[k]=false;TCH.moveId=null;TCH.lookId=null;if(typeof updPcs==='function')updPcs();saveCfg();if(!v&&locked)try{document.exitPointerLock()}catch(e){}}
 $('pcm').onclick=e=>{e.stopPropagation();setPC(!CFG.pc);$('pcm').blur()};setPC(CFG.pc);
