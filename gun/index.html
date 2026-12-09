@@ -75,7 +75,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000c}
 #hud button{pointer-events:auto}
 #pcm{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:5;background:#0009;border:2px solid #fff4;border-radius:14px;color:#fff;font:700 12px/1 inherit;padding:5px 12px;pointer-events:auto;cursor:pointer}
-body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:center;gap:10px;justify-content:center;margin:6px 0 14px;font-weight:700}.psens input{width:200px}
+body.nocur,body.nocur *{cursor:none!important}body.nocur #lockfail,body.nocur #lockfail *{cursor:pointer!important}.psens{display:flex;align-items:center;gap:10px;justify-content:center;margin:6px 0 14px;font-weight:700}.psens input{width:200px}
 #pcm b{color:#9aa}.pcopt{color:#4fd1ff}#pcm.on{border-color:#4fd1ff;background:#0a3a55d0}#pcm.on b{color:#4fd1ff}
 .score{position:absolute;top:36px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px #0006}
 .score .t{min-width:64px;padding:2px 12px;font:30px "Black Han Sans",sans-serif;text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1}
@@ -139,6 +139,7 @@ body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:ce
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,#b0000088 100%);opacity:0}
 #heal{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#2fd67a66 100%);opacity:0}
 #help{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;color:#e9ecef;opacity:.85;white-space:nowrap}
+#lockfail{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:#000b;border-radius:10px;padding:6px 10px;font-size:13px;display:flex;gap:8px;align-items:center;pointer-events:auto}#lockfail button,#lockfail a,.fsrow button,.fsrow a{background:#ff8a1f;color:#111;border:0;border-radius:7px;padding:5px 10px;font:700 13px inherit;cursor:pointer!important;text-decoration:none}.touch #lockfail{display:none!important}
 #lockhint{position:absolute;left:50%;top:60%;transform:translateX(-50%);background:#000a;border-radius:8px;padding:8px 14px;font-size:14px}
 /* 터치 */
 #tc{display:none}
@@ -173,6 +174,7 @@ body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:ce
   <div id="ban"><b id="bt"></b><span id="bs"></span></div>
   <div id="help">WASD 이동 · Space 점프 · F/C 슬라이드 · 좌클릭 사격 · 우클릭 조준 · E/Q 장전 · 1/2/3 무기 · G 근접 · R 유틸 · V 무기 살펴보기 · [ ] 감도 · Esc 일시정지</div>
   <div id="lockhint" hidden>화면을 클릭하면 마우스로 시점을 돌려요</div>
+  <div id="lockfail" hidden>마우스가 창 밖으로 나가요 <button type="button" class="fsb">⛶ 전체 화면</button> <a class="ntb" target="_blank" rel="noopener">새 탭에서 열기</a></div>
   <div id="flash"></div><div id="vig"></div><div id="heal"></div>
   <div id="tc">
     <div id="stk"><i></i></div>
@@ -198,6 +200,7 @@ body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:ce
         <div class="seg" id="diff"><button data-v="0">쉬움</button><button data-v="1">보통</button><button data-v="2">어려움</button><button data-v="3">지옥</button></div>
       </div>
       <div class="opts">
+        <span class="fsrow"><button type="button" class="fsb">⛶ 전체 화면 (마우스 잠금)</button> <a class="ntb" target="_blank" rel="noopener">새 탭에서 열기</a></span>
         <label class="pcopt">🖥 컴퓨터 모드 <span class="seg" id="pcs"><button data-v="0">끔</button><button data-v="1">켬</button></span></label>
         <label>조준 도움 <span class="seg" id="aa"><button data-v="0">끔</button><button data-v="1">약함</button><button data-v="2">강함</button></span></label>
         <label>자동 사격 <span class="seg" id="af"><button data-v="0">끔</button><button data-v="1">켬</button></span></label>
@@ -229,6 +232,7 @@ body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:ce
 <div id="pause" class="ov" hidden>
   <div class="panel"><h2>일시정지</h2><p id="pscore"></p>
     <label class="psens">시점 감도 <input type="range" id="sens2" min="0.3" max="3" step="0.1" value="1"> <span id="sensv2">1.0</span></label>
+    <div class="row fsrow" style="justify-content:center;margin-bottom:10px"><button type="button" class="fsb">⛶ 전체 화면 (마우스 잠금)</button> <a class="ntb" target="_blank" rel="noopener">새 탭에서 열기</a></div>
     <div class="row"><button class="big" id="resume">계속하기</button><button class="ghost" id="quit">메뉴로</button></div>
   </div>
 </div>
@@ -1178,17 +1182,17 @@ function common(f,dt){f.swapT-=dt;f.slowT=(f.slowT||0)-dt;f.spdT=(f.spdT||0)-dt;
 /* ===== 입력 ===== */
 const K={},MS={l:false,r:false},LOOK={x:0,y:0},TCH={mx:0,my:0,fire:false,edge:false,ads:false,crouch:false,moveId:null,lookId:null,ox:0,oy:0,lx:0,ly:0,fireIds:new Map()};
 const PAD={on:false,last:false,lx:0,ly:0,rx:0,ry:0,fire:false,ads:false,crouch:false,prev:[],gp:null};
-let locked=false,lockOK=true,lastMD=-1e9,lastLockReq=-1e9;addEventListener('mousedown',()=>{lastMD=performance.now()},{capture:true});
+let lastLockChg=-1e9,locked=false,lockOK=true,lastMD=-1e9,lastLockReq=-1e9;addEventListener('mousedown',()=>{lastMD=performance.now()},{capture:true});
 function lockPointer(){if(touch)return;lastLockReq=performance.now();if(!renderer.domElement.requestPointerLock){lockOK=false;return}try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{lockOK=false})}catch(e){lockOK=false}setTimeout(()=>{if(!locked)lockOK=false},450)}
 function unlockPointer(){try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}}
 const live=()=>state==='fight'||state==='count'||state==='roundEnd';
 document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===renderer.domElement;if(was&&!locked&&live()&&performance.now()-lastMD>700&&performance.now()-lastLockReq>700)setPause(true)});
-document.addEventListener('pointerlockerror',()=>{lockOK=false});document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)lockOK=true});
+document.addEventListener('pointerlockerror',()=>{lockOK=false});document.addEventListener('pointerlockchange',()=>{lastLockChg=performance.now();if(document.pointerLockElement)lockOK=true});
 document.addEventListener('mouseleave',()=>{MS.l=MS.r=false});addEventListener('mouseout',e=>{if(!e.relatedTarget){MS.l=MS.r=false}});
 addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&touch&&typeof setPC==='function'){setPC(1);banner('','컴퓨터 모드 켬',.8)}},{capture:true});
 const zoomNow=()=>{const g=P&&curG(P);return g?lerp(1,g.d.zoom,P.adsK):1};
-addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked){MS.l=!!(e.buttons&1);MS.r=!!(e.buttons&2);if(lockOK)return}const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
-renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&!touch){const first=lockOK;lockPointer();if(first)return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
+addEventListener('mousemove',e=>{if(touch||!P||!live())return;if(!locked){MS.l=!!(e.buttons&1);MS.r=!!(e.buttons&2);if(lockOK)return}if(Math.abs(e.movementX)>220||Math.abs(e.movementY)>220||performance.now()-lastLockChg<120)return;const k=.0022*CFG.sens/zoomNow();LOOK.x+=e.movementX*k;LOOK.y+=e.movementY*k;PAD.last=false});
+renderer.domElement.addEventListener('mousedown',e=>{au();if(!live())return;if(!locked&&!touch&&e.button===0){const first=lockOK;lockPointer();if(first)return}if(e.button===0)MS.l=true;if(e.button===2){MS.r=true;if(P&&P.slot===2)dash(P)}});
 addEventListener('mouseup',e=>{if(e.button===0)MS.l=false;if(e.button===2)MS.r=false});
 document.addEventListener('contextmenu',e=>{if(!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))e.preventDefault()},{capture:true});
 addEventListener('mousedown',e=>{if(e.button===2&&live())e.preventDefault()},{capture:true});
@@ -1460,6 +1464,8 @@ function setPause(v){if(v){if(!live())return;pausedFrom=state;state='pause';unlo
  else if(state==='pause'){state=pausedFrom;$('pause').hidden=true;lockPointer()}}
 $('start').onclick=startMatch;$('again').onclick=startMatch;$('arm').onclick=toMenu;$('quit').onclick=toMenu;function setPC(v){CFG.pc=v?1:0;touch=touchHW&&!v;document.body.classList.toggle('touch',touch);$('pcm').classList.toggle('on',!!v);$('pcm').querySelector('b').textContent=v?'켬':'끔';for(const k in TCH)if(typeof TCH[k]==='boolean')TCH[k]=false;TCH.moveId=null;TCH.lookId=null;if(typeof updPcs==='function')updPcs();saveCfg();if(!v&&locked)try{document.exitPointerLock()}catch(e){}}
 $('pcm').onclick=e=>{e.stopPropagation();setPC(!CFG.pc);$('pcm').blur()};setPC(CFG.pc);
+function goFS(){const el=document.documentElement;const done=()=>{lockOK=true;if(live())lockPointer()};try{const r=el.requestFullscreen?el.requestFullscreen({navigationUI:'hide'}):el.webkitRequestFullscreen&&el.webkitRequestFullscreen();if(r&&r.then)r.then(done,()=>banner('','전체 화면이 막혀 있어요. 새 탭에서 열어 주세요',2));else done()}catch(e){banner('','전체 화면이 막혀 있어요. 새 탭에서 열어 주세요',2)}}
+document.querySelectorAll('.fsb').forEach(b=>b.onclick=e=>{e.stopPropagation();goFS()});document.querySelectorAll('.ntb').forEach(a=>{a.href=location.href;a.onclick=e=>e.stopPropagation()});
 $('resume').onclick=()=>setPause(false);$('pzb').onclick=()=>setPause(true);$('ready').onclick=readyPick;
 let banT=0;function banner(a,b,t){$('bt').textContent=a;$('bs').textContent=b||'';banT=t;$('ban').classList.add('show')}
 
@@ -1494,7 +1500,7 @@ function hud(){if(!P||!live()&&state!=='pause')return;const g=curG(P);
  $('slots').innerHTML=[P.guns[0].d.n,P.guns[1].d.n,P.mel.n].map((n,i)=>`<span class="sl${P.slot===i?' on':''}">${i+1} ${n}</span>`).join('');
  const me=P.team;$('alive').innerHTML=`<span class="bl">${FS.filter(f=>f.team===me).map(f=>`<i class="${f.alive?'':'x'}"></i>`).join('')}</span><span class="rd">${FS.filter(f=>f.team!==me).map(f=>`<i class="${f.alive?'':'x'}"></i>`).join('')}</span>`;
  if(jugF){$('jname').textContent=`저거너트 ${jugF.name} · ${Math.ceil(jugF.hp)}`;$('jhp').style.transform=`scaleX(${jugF.hp/jugF.maxhp})`}
- document.body.classList.toggle('nocur',!touch&&(state==='fight'||state==='count'||state==='roundEnd'));$('lockhint').hidden=!(lockOK&&!locked&&!touch&&live())}
+ $('lockfail').hidden=!(!lockOK&&!locked&&!touch&&(state==='fight'||state==='count'||state==='roundEnd'));document.body.classList.toggle('nocur',!touch&&(state==='fight'||state==='count'||state==='roundEnd'));$('lockhint').hidden=!(lockOK&&!locked&&!touch&&live())}
 
 /* ===== 메인 루프 ===== */
 let last=performance.now(),lastCount=0;
