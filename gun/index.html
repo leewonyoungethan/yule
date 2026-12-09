@@ -1100,8 +1100,8 @@ function spawnProj(f,d,pos,dir,pow,bouncy){let m,vel,k=d.proj;
  else{m=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),PROJM.flare);vel=dir.clone().multiplyScalar(42)}
  m.position.copy(pos);m.castShadow=true;scene.add(m);PROJ.push({k,pos:pos.clone(),vel,owner:f,d,m,t:0,pow:pow||0,sk:skinOf(d),bouncy,bn:k==='stone'?3:0})}
 function throwUtil(f){if(!f.alive||state!=='fight'||f.swapT>0||f.frzT>0)return;const id=UTIL[f.util].id;
- if(id==='satchel'||id==='wstone'){const mine=PROJ.filter(p=>p.k==='nade'&&p.id===id&&p.owner===f);if(mine.length){for(const p of mine)p.det=true;return}}
- if(f.uc<=0)return;{const g=curG(f);if(g&&g.fan)g.fan=false}
+ if(id==='satchel'||id==='wstone'){const mine=PROJ.filter(p=>p.k==='nade'&&p.id===id&&p.owner===f);if(mine.length){for(const p of mine)p.det=true;if(f===P)P.utl=[(P.utl?P.utl[0]:0)+1,f.util,+f.yaw.toFixed(3),+f.pitch.toFixed(3)];return}}
+ if(f.uc<=0)return;if(f===P)P.utl=[(P.utl?P.utl[0]:0)+1,f.util,+f.yaw.toFixed(3),+f.pitch.toFixed(3)];{const g=curG(f);if(g&&g.fan)g.fan=false}
  if(id==='med'){if(f.hp>=f.maxhp||f.healT>0)return;f.uc--;f.healT=1.5;if(f===P){SND.heal();vm.throwT=.5;vm.throwId=id}return}
  f.uc--;f.prot=0;if(f===P){vm.throwT=.5;vm.throwId=id}
  if(id==='freeze'){const e=eye(f),dir=dirFrom(f.yaw,f.pitch+.05),m=new THREE.Mesh(new THREE.IcosahedronGeometry(.12,0),new THREE.MeshBasicMaterial({color:0x9fe6ff}));const pos=e.clone().addScaledVector(dir,.6);m.position.copy(pos);scene.add(m);PROJ.push({k:'ice',pos,vel:dir.multiplyScalar(34).add(V(0,2,0)),owner:f,d:{n:'프리즈 레이'},m,t:0,sk:'none'});SND.click();return}
@@ -1670,6 +1670,8 @@ function netSwing(f,big){const M=f.slot<2&&f.gbMode>0?GBM:f.mel;f.knA=M.rate*.6;
  const fw=dirFrom(f.yaw,0),rt=V(Math.cos(f.yaw),0,-Math.sin(f.yaw)),c=chest(f),r=Math.min(3,(M.reach||2.6)*.8),n=big?16:10;
  for(let i=0;i<n;i++){const a=(i/(n-1)-.5)*1.6*f.knSide,p=c.clone().addScaledVector(fw,Math.cos(a)*r*.75).addScaledVector(rt,Math.sin(a)*r*.75);p.y+=.25-i/n*.5;
   SPK.emit(p.x,p.y,p.z,1,big?0xffd23a:0xffffff,1.2,.25,2);PUF.emit(p.x,p.y,p.z,1,big?0xffc04a:0xe8f2ff,.15,.3,0,.1)}}
+function netUtil(f,u){const i=u[1]|0;if(i<0||i>=UTIL.length)return;const oy=f.yaw,op=f.pitch;f.util=i;f.yaw=+u[2]||0;f.pitch=clamp(+u[3]||0,-1.5,1.5);f.swapT=0;f.uc=9;const n0=PROJ.length;
+ try{throwUtil(f)}finally{for(let k=n0;k<PROJ.length;k++)PROJ[k].ghost=true;f.yaw=oy;f.pitch=op}}
 function netApply(f,p,dt){if(p.mid!==NET.mid){return}
  if(p.lo&&p.lo.join()!==f.loK){f.loK=p.lo.join();applyLoadout(f,{p:p.lo[0]|0,s:p.lo[1]|0,m:p.lo[2]|0,u:p.lo[3]|0});if(f.mesh){scene.remove(f.mesh.g);f.mesh=charMesh(f)}}
  if(p.rnd!==round)return;
@@ -1679,6 +1681,7 @@ function netApply(f,p,dt){if(p.mid!==NET.mid){return}
  if(p.mf!==f.mfK){if(f.mfK!==undefined&&f.alive&&live())netShot(f,Math.max(1,(p.mf|0)-(f.mfK|0)),p.sp);f.mfK=p.mf}
  if(p.kn!==f.knK){if(f.knK!==undefined&&f.alive&&live())netSwing(f,false);f.knK=p.kn}
  f.gbMode=p.gb?1:0;
+ {const cu=Array.isArray(p.ut)?p.ut[0]:null;if(cu!==f.utK){if(f.utK!==undefined&&cu!==null&&f.alive&&live())netUtil(f,p.ut);f.utK=cu}}
  if(Array.isArray(p.ab)){if(p.ab[0]!==f.abK){if(f.abK!==undefined&&f.alive&&live())netSwing(f,true);f.abK=p.ab[0]}if(p.ab[1])f.deflT=.2;if(p.ab[2]){f.rushT=.15;if(R()<.3)SPK.emit(f.pos.x,f.pos.y+1,f.pos.z,2,0xffd080,3,.2,6)}if(p.ab[3])f.heavyT=.2}
  if(Array.isArray(p.hits))for(const h of p.hits){if(!Array.isArray(h)||h[1]!==NET.me||!(h[0]>(NET.seen[f.peer]||0)))continue;NET.seen[f.peer]=h[0];if(!P.alive||state!=='fight')continue;
   const fx=h[6];if(fx&&typeof fx==='object'){if(fx.fr){P.frzT=Math.min(3,+fx.fr||0);banner('','얼었어요!',.8)}if(fx.sl)P.slowT=Math.max(P.slowT||0,Math.min(2,+fx.sl||0));if(Array.isArray(fx.kb)){P.vx+=clamp(+fx.kb[0]||0,-25,25);P.vy=Math.max(P.vy,clamp(+fx.kb[1]||0,0,20));P.vz+=clamp(+fx.kb[2]||0,-25,25);P.onGround=false;P.padT=0}}
@@ -1688,7 +1691,7 @@ function netFollow(g){const mine=NET.myT==='A'?[g.sc[0]|0,g.sc[1]|0]:[g.sc[1]|0,
  if(g.rnd===round&&g.st==='roundEnd'&&(state==='fight'||state==='count')){const w=mine[0]>sc[0]?0:mine[1]>sc[1]?1:-1;sc=[mine[0]-(w===0?1:0),mine[1]-(w===1?1:0)];endRound(w);endT=99}
  if(g.st==='over'&&state!=='over'&&state!=='menu'){sc=mine;matchOver()}}
 function netSend(){if(!NET.rm||!NET.code)return;const o={code:NET.code,nm:nick(),tm:NET.tm,st:NET.on?'game':'lobby'};
- if(NET.on&&P){Object.assign(o,{mid:NET.mid,rnd:round,x:+P.pos.x.toFixed(2),y:+P.pos.y.toFixed(2),z:+P.pos.z.toFixed(2),yw:+P.yaw.toFixed(3),pt:+P.pitch.toFixed(3),sl:P.slot,ch:+P.ch.toFixed(2),hp:Math.round(P.hp*10)/10,al:P.alive,lo:[P.lo.p|0,P.lo.s|0,P.lo.m|0,P.lo.u|0],mf:P.shots||0,ab:[P.alts||0,P.deflT>0?1:0,P.rushT>0?1:0,P.heavyT>0?1:0],gb:P.gbMode>0?1:0,sp:P.lsp||null,kn:P.swings||0,hits:NET.hits.map(h=>h.slice(0,7)),kb:!P.alive&&killer&&killer.peer?[killer.peer,(P.lastHit&&P.lastHit.w)||'',0]:null});
+ if(NET.on&&P){Object.assign(o,{mid:NET.mid,rnd:round,x:+P.pos.x.toFixed(2),y:+P.pos.y.toFixed(2),z:+P.pos.z.toFixed(2),yw:+P.yaw.toFixed(3),pt:+P.pitch.toFixed(3),sl:P.slot,ch:+P.ch.toFixed(2),hp:Math.round(P.hp*10)/10,al:P.alive,lo:[P.lo.p|0,P.lo.s|0,P.lo.m|0,P.lo.u|0],mf:P.shots||0,ut:P.utl||null,ab:[P.alts||0,P.deflT>0?1:0,P.rushT>0?1:0,P.heavyT>0?1:0],gb:P.gbMode>0?1:0,sp:P.lsp||null,kn:P.swings||0,hits:NET.hits.map(h=>h.slice(0,7)),kb:!P.alive&&killer&&killer.peer?[killer.peer,(P.lastHit&&P.lastHit.w)||'',0]:null});
   if(NET.host){const st=state==='pause'?pausedFrom:state,gs=NET.myT==='A'?[sc[0],sc[1]]:[sc[1],sc[0]];o.g={...NET.g,rnd:round,st,sc:gs}}else o.g=null}
  else Object.assign(o,{g:null,x:null,hits:null,mid:null});
  NET.rm.presence(o).catch(()=>{})}
