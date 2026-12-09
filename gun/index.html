@@ -75,6 +75,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000c}
 #hud button{pointer-events:auto}
 #pcm{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:5;background:#0009;border:2px solid #fff4;border-radius:14px;color:#fff;font:700 12px/1 inherit;padding:5px 12px;pointer-events:auto;cursor:pointer}
+body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:center;gap:10px;justify-content:center;margin:6px 0 14px;font-weight:700}.psens input{width:200px}
 #pcm b{color:#9aa}.pcopt{color:#4fd1ff}#pcm.on{border-color:#4fd1ff;background:#0a3a55d0}#pcm.on b{color:#4fd1ff}
 .score{position:absolute;top:36px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px #0006}
 .score .t{min-width:64px;padding:2px 12px;font:30px "Black Han Sans",sans-serif;text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1}
@@ -170,7 +171,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
   <div class="hpbox"><b id="hpt">175</b><div class="hpbar"><i id="hpb"></i></div><div id="ut">수류탄 ×2</div></div>
   <div class="ambox"><div id="slots"></div><div id="wn">무기</div><div id="am"><b id="amc">0</b> / <span id="amm">0</span></div><div class="rlb" id="rlw"><i id="rlb"></i></div></div>
   <div id="ban"><b id="bt"></b><span id="bs"></span></div>
-  <div id="help">WASD 이동 · Space 점프 · C 앉기/슬라이드 · 좌클릭 사격 · 우클릭 조준 · R 장전 · 1/2/3 무기 · F 근접 · Q 유틸 · V 무기 살펴보기 · Esc 일시정지</div>
+  <div id="help">WASD 이동 · Space 점프 · C 앉기/슬라이드 · 좌클릭 사격 · 우클릭 조준 · R 장전 · 1/2/3 무기 · F 근접 · Q 유틸 · V 무기 살펴보기 · [ ] 감도 · Esc 일시정지</div>
   <div id="lockhint" hidden>화면을 클릭하면 마우스로 시점을 돌려요</div>
   <div id="flash"></div><div id="vig"></div><div id="heal"></div>
   <div id="tc">
@@ -227,6 +228,7 @@ section h2 small{font:700 14px "Gothic A1",sans-serif;color:var(--mut)}
 
 <div id="pause" class="ov" hidden>
   <div class="panel"><h2>일시정지</h2><p id="pscore"></p>
+    <label class="psens">시점 감도 <input type="range" id="sens2" min="0.3" max="3" step="0.1" value="1"> <span id="sensv2">1.0</span></label>
     <div class="row"><button class="big" id="resume">계속하기</button><button class="ghost" id="quit">메뉴로</button></div>
   </div>
 </div>
@@ -1193,7 +1195,7 @@ addEventListener('keydown',e=>{if(state==='menu'||state==='pick'){if(state==='pi
  K[e.code]=1;if(e.repeat||!P||!live())return;
  switch(e.code){case'Digit1':setSlot(P,0);break;case'Digit2':setSlot(P,1);break;case'Digit3':setSlot(P,2);break;case'KeyR':reload(P);break;case'KeyF':setSlot(P,2);P.swapT=0;swing(P);break;
  case'KeyQ':case'KeyG':case'KeyE':throwUtil(P);break;case'Space':P.wantJump=true;e.preventDefault();break;case'KeyC':case'ControlLeft':case'ShiftLeft':P.wantSlide=true;break;
- case'KeyV':if(vm.insp<=0)vm.insp=2.4;break;case'KeyM':mute=!mute;banner('',mute?'소리 끔':'소리 켬',.8);break}});
+ case'BracketLeft':case'Minus':setSens(CFG.sens-.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'BracketRight':case'Equal':setSens(CFG.sens+.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'KeyV':if(vm.insp<=0)vm.insp=2.4;break;case'KeyM':mute=!mute;banner('',mute?'소리 끔':'소리 켬',.8);break}});
 addEventListener('keyup',e=>{K[e.code]=0});
 addEventListener('blur',()=>{for(const k in K)K[k]=0;MS.l=MS.r=false;if(state==='fight'||state==='count')setPause(true)});
 const cvs=renderer.domElement,stk=$('stk'),knob=stk.querySelector('i');
@@ -1389,7 +1391,8 @@ var updPcs=segInit('pcs',()=>CFG.pc?1:0,v=>setPC(v));$('np').textContent=PRI.len
 segInit('aa',()=>CFG.aa,v=>CFG.aa=v);segInit('af',()=>CFG.af,v=>CFG.af=v);segInit('gq',()=>CFG.gq,v=>{CFG.gq=v;applyQ()});
 $('skin').innerHTML='<option value="-1">자동 (무기별 최고 스킨)</option>'+SKINS.map((s,i)=>`<option value="${i}">${s.n}</option>`).join('');$('skin').value=CFG.skin;
 $('skin').onchange=e=>{CFG.skin=+e.target.value;for(const k in THUMBS)delete THUMBS[k];saveCfg()};
-$('sens').value=CFG.sens;$('sensv').textContent=CFG.sens.toFixed(1);$('sens').oninput=e=>{CFG.sens=+e.target.value;$('sensv').textContent=CFG.sens.toFixed(1);saveCfg()};
+function setSens(v){CFG.sens=clamp(Math.round(v*10)/10,.3,3);for(const[a,b]of[['sens','sensv'],['sens2','sensv2']]){$(a).value=CFG.sens;$(b).textContent=CFG.sens.toFixed(1)}saveCfg()}
+setSens(CFG.sens);$('sens').oninput=e=>setSens(+e.target.value);$('sens2').oninput=e=>setSens(+e.target.value);
 const LAYC={};function layoutOf(mode,i){const k=mode+'_'+i;return LAYC[k]||(LAYC[k]=genLayout(MAPDEF[mode][i],0))}
 function mapPreview(mode,i){const M=MAPDEF[mode][i],t=TH[M.th],L=layoutOf(mode,i),cv=document.createElement('canvas');cv.width=320;cv.height=200;const c=cv.getContext('2d');
  const g=c.createLinearGradient(0,0,0,200);g.addColorStop(0,'#'+t.sky[0].toString(16).padStart(6,'0'));g.addColorStop(1,'#'+t.sky[1].toString(16).padStart(6,'0'));c.fillStyle=g;c.fillRect(0,0,320,200);
@@ -1488,7 +1491,7 @@ function hud(){if(!P||!live()&&state!=='pause')return;const g=curG(P);
  $('slots').innerHTML=[P.guns[0].d.n,P.guns[1].d.n,P.mel.n].map((n,i)=>`<span class="sl${P.slot===i?' on':''}">${i+1} ${n}</span>`).join('');
  const me=P.team;$('alive').innerHTML=`<span class="bl">${FS.filter(f=>f.team===me).map(f=>`<i class="${f.alive?'':'x'}"></i>`).join('')}</span><span class="rd">${FS.filter(f=>f.team!==me).map(f=>`<i class="${f.alive?'':'x'}"></i>`).join('')}</span>`;
  if(jugF){$('jname').textContent=`저거너트 ${jugF.name} · ${Math.ceil(jugF.hp)}`;$('jhp').style.transform=`scaleX(${jugF.hp/jugF.maxhp})`}
- $('lockhint').hidden=!(lockOK&&!locked&&!touch&&live())}
+ document.body.classList.toggle('nocur',!touch&&(state==='fight'||state==='count'||state==='roundEnd'));$('lockhint').hidden=!(lockOK&&!locked&&!touch&&live())}
 
 /* ===== 메인 루프 ===== */
 let last=performance.now(),lastCount=0;
