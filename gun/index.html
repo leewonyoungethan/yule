@@ -171,7 +171,7 @@ body.nocur,body.nocur *{cursor:none!important}.psens{display:flex;align-items:ce
   <div class="hpbox"><b id="hpt">175</b><div class="hpbar"><i id="hpb"></i></div><div id="ut">수류탄 ×2</div></div>
   <div class="ambox"><div id="slots"></div><div id="wn">무기</div><div id="am"><b id="amc">0</b> / <span id="amm">0</span></div><div class="rlb" id="rlw"><i id="rlb"></i></div></div>
   <div id="ban"><b id="bt"></b><span id="bs"></span></div>
-  <div id="help">WASD 이동 · Space 점프 · C 앉기/슬라이드 · 좌클릭 사격 · 우클릭 조준 · R 장전 · 1/2/3 무기 · F 근접 · Q 유틸 · V 무기 살펴보기 · [ ] 감도 · Esc 일시정지</div>
+  <div id="help">WASD 이동 · Space 점프 · F/C 슬라이드 · 좌클릭 사격 · 우클릭 조준 · E/Q 장전 · 1/2/3 무기 · G 근접 · R 유틸 · V 무기 살펴보기 · [ ] 감도 · Esc 일시정지</div>
   <div id="lockhint" hidden>화면을 클릭하면 마우스로 시점을 돌려요</div>
   <div id="flash"></div><div id="vig"></div><div id="heal"></div>
   <div id="tc">
@@ -1194,8 +1194,8 @@ renderer.domElement.addEventListener('wheel',e=>{if(P&&live()){setSlot(P,(P.slot
 addEventListener('keydown',e=>{if(state==='menu'||state==='pick'){if(state==='pick'&&(e.code==='Enter'||e.code==='Space')){readyPick();e.preventDefault()}return}au();
  if(e.code==='Escape'||e.code==='KeyP'){if(state==='pause'){if(e.code==='KeyP')setPause(false)}else setPause(true);return}
  K[e.code]=1;if(e.repeat||!P||!live())return;
- switch(e.code){case'Digit1':setSlot(P,0);break;case'Digit2':setSlot(P,1);break;case'Digit3':setSlot(P,2);break;case'KeyR':reload(P);break;case'KeyF':setSlot(P,2);P.swapT=0;swing(P);break;
- case'KeyQ':case'KeyG':case'KeyE':throwUtil(P);break;case'Space':P.wantJump=true;e.preventDefault();break;case'KeyC':case'ControlLeft':case'ShiftLeft':P.wantSlide=true;break;
+ switch(e.code){case'Digit1':setSlot(P,0);break;case'Digit2':setSlot(P,1);break;case'Digit3':setSlot(P,2);break;case'KeyE':case'KeyQ':reload(P);break;case'KeyG':setSlot(P,2);P.swapT=0;swing(P);break;
+ case'KeyR':throwUtil(P);break;case'KeyF':P.wantSlide=true;break;case'Space':P.wantJump=true;e.preventDefault();break;case'KeyC':case'ControlLeft':case'ShiftLeft':P.wantSlide=true;break;
  case'BracketLeft':case'Minus':setSens(CFG.sens-.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'BracketRight':case'Equal':setSens(CFG.sens+.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'KeyV':if(vm.insp<=0)vm.insp=2.4;break;case'KeyM':mute=!mute;banner('',mute?'소리 끔':'소리 켬',.8);break}});
 addEventListener('keyup',e=>{K[e.code]=0});
 addEventListener('blur',()=>{for(const k in K)K[k]=0;MS.l=MS.r=false;if(state==='fight'||state==='count')setPause(true)});
