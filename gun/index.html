@@ -1178,11 +1178,11 @@ function common(f,dt){f.swapT-=dt;f.slowT=(f.slowT||0)-dt;f.spdT=(f.spdT||0)-dt;
 /* ===== 입력 ===== */
 const K={},MS={l:false,r:false},LOOK={x:0,y:0},TCH={mx:0,my:0,fire:false,edge:false,ads:false,crouch:false,moveId:null,lookId:null,ox:0,oy:0,lx:0,ly:0,fireIds:new Map()};
 const PAD={on:false,last:false,lx:0,ly:0,rx:0,ry:0,fire:false,ads:false,crouch:false,prev:[],gp:null};
-let locked=false,lockOK=true;
-function lockPointer(){if(touch)return;if(!renderer.domElement.requestPointerLock){lockOK=false;return}try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{lockOK=false})}catch(e){lockOK=false}setTimeout(()=>{if(!locked)lockOK=false},450)}
+let locked=false,lockOK=true,lastMD=-1e9,lastLockReq=-1e9;addEventListener('mousedown',()=>{lastMD=performance.now()},{capture:true});
+function lockPointer(){if(touch)return;lastLockReq=performance.now();if(!renderer.domElement.requestPointerLock){lockOK=false;return}try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{lockOK=false})}catch(e){lockOK=false}setTimeout(()=>{if(!locked)lockOK=false},450)}
 function unlockPointer(){try{if(document.pointerLockElement)document.exitPointerLock()}catch(e){}}
 const live=()=>state==='fight'||state==='count'||state==='roundEnd';
-document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===renderer.domElement;if(was&&!locked&&live())setPause(true)});
+document.addEventListener('pointerlockchange',()=>{const was=locked;locked=document.pointerLockElement===renderer.domElement;if(was&&!locked&&live()&&performance.now()-lastMD>700&&performance.now()-lastLockReq>700)setPause(true)});
 document.addEventListener('pointerlockerror',()=>{lockOK=false});document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)lockOK=true});
 document.addEventListener('mouseleave',()=>{MS.l=MS.r=false});addEventListener('mouseout',e=>{if(!e.relatedTarget){MS.l=MS.r=false}});
 addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&touch&&typeof setPC==='function'){setPC(1);banner('','컴퓨터 모드 켬',.8)}},{capture:true});
@@ -1200,7 +1200,7 @@ addEventListener('keydown',e=>{if(state==='menu'||state==='pick'){if(state==='pi
  case'KeyR':throwUtil(P);break;case'KeyF':P.wantSlide=true;break;case'Space':P.wantJump=true;e.preventDefault();break;case'KeyC':case'ControlLeft':case'ShiftLeft':P.wantSlide=true;break;
  case'BracketLeft':case'Minus':setSens(CFG.sens-.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'BracketRight':case'Equal':setSens(CFG.sens+.1);banner('','감도 '+CFG.sens.toFixed(1),.6);break;case'KeyV':if(vm.insp<=0)vm.insp=2.4;break;case'KeyM':mute=!mute;banner('',mute?'소리 끔':'소리 켬',.8);break}});
 addEventListener('keyup',e=>{K[e.code]=0});
-addEventListener('blur',()=>{for(const k in K)K[k]=0;MS.l=MS.r=false;if(state==='fight'||state==='count')setPause(true)});
+addEventListener('blur',()=>{for(const k in K)K[k]=0;MS.l=MS.r=false});
 const cvs=renderer.domElement,stk=$('stk'),knob=stk.querySelector('i');
 cvs.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;e.preventDefault();au();if(!P)return;
  if(e.clientX<innerWidth*.42&&TCH.moveId===null){TCH.moveId=e.pointerId;TCH.ox=e.clientX;TCH.oy=e.clientY;TCH.mx=TCH.my=0;stk.style.display='block';stk.style.left=e.clientX+'px';stk.style.top=e.clientY+'px';knob.style.transform=''}
