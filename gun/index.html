@@ -208,7 +208,7 @@ body.nocur,body.nocur *{cursor:none!important}#pick,#pick *,#pause,#pause *,#men
     <div class="onteams"><div><h3>A팀</h3><div id="ontA"></div><button type="button" id="onA">A팀으로</button></div><div><h3>B팀</h3><div id="ontB"></div><button type="button" id="onB">B팀으로</button></div></div>
     <div class="onrow"><button type="button" id="onstart" class="go1">시작</button><span id="onwait">방장(👑)이 시작하기를 기다리는 중…</span><button type="button" id="onleave">방 나가기</button></div>
   </div>
-  <p class="ds">친구도 claude.ai에 로그인해서 이 게임을 열어야 해요. 게임 주인이 공유 메뉴에서 친구를 초대해야 들어올 수 있어요. 한 팀 인원 수에 맞는 맵(1대1~5대5)이 골라지고, 봇 없이 사람끼리만 싸워요.</p>
+  <p class="ds">인터넷만 있으면 어디서 열어도 돼요(파일로 열어도, 웹사이트에 올려도, claude.ai에서 열어도). 방을 만든 사람이 방장이 되고, 방장이 나가면 방이 닫혀요. 한 팀 인원 수에 맞는 맵(1대1~5대5)이 골라지고, 봇 없이 사람끼리만 싸워요. claude.ai에서는 게임 주인이 공유 메뉴에서 친구를 초대해야 들어올 수 있어요.</p>
   <button type="button" id="onback">메뉴로</button>
 </div></div>
 <div id="menu" class="ov">
@@ -1650,14 +1650,35 @@ window.__g={get cam(){return cam},alt,get PORT(){return PORT},get PROJ(){return 
 /* ===== 온라인 친구 대전: claude room 의 presence 로 상태를 주고받아요 ===== */
 const NET={rm:null,me:null,code:'',tm:'A',on:false,host:false,client:false,hostPeer:null,mid:0,lastMid:0,myT:'A',hits:[],hseq:0,seen:{},acc:0,frame:0,ready:false};
 const nick=()=>{const v=($('onnick').value||'').trim().slice(0,10);return v||'플레이어'};
-function onStat(msg){const el=$('onst');if(msg){el.textContent=msg;return}
- el.textContent=NET.rm?(NET.code?'':'연결됐어요. 방을 만들거나 친구의 방 코드를 넣으세요.'):(window.claude&&window.claude.use?'온라인에 연결하는 중…':'온라인 대전은 claude.ai에서 이 게임을 열었을 때만 할 수 있어요.')}
-(async()=>{try{if(window.claude&&window.claude.use){const r=await window.claude.use('room');if(r){NET.rm=r;r.onPeers(()=>netLobby(),e=>{NET.rm=null;onStat('온라인 연결이 끊겼어요.')})}}}catch(e){}onStat()})();
-function netPeers(){if(!NET.rm)return[];const ps=NET.rm.peers();const me=ps.find(p=>p.isMe&&p.sameTab);if(me)NET.me=me.peer;return NET.code?ps.filter(p=>p.presence&&p.presence.code===NET.code&&p.kind==='viewer'):[]}
-const hostOf=ps=>ps.map(p=>p.peer).sort()[0];
-function netEnter(code){if(!NET.rm){onStat();return}code=String(code||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,6);if(!code){onStat('방 코드를 넣어 주세요.');return}
+function onStat(msg){const el=$('onst');if(msg!==undefined){el.textContent=msg;return}
+ el.textContent=NET.code?'':NET.rm?'claude.ai로 연결됐어요. 방을 만들거나 친구의 방 코드를 넣으세요.':'인터넷만 있으면 돼요. 방을 만들거나 친구의 방 코드를 넣으세요.'}
+/* claude.ai 밖에서는 PeerJS(WebRTC)로 브라우저끼리 바로 연결해요. 방을 만든 사람이 중계해요. */
+const P2P={peer:null,conns:new Map(),table:{},host:false,myId:null,hostConn:null};
+const p2pOn=()=>!NET.rm&&!!P2P.peer;
+function loadPeerJS(){if(window.Peer)return Promise.resolve();const urls=['https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
+ return new Promise((res,rej)=>{const tryI=i=>{if(i>=urls.length){rej('lib');return}const s=document.createElement('script');s.src=urls[i];s.onload=()=>window.Peer?res():tryI(i+1);s.onerror=()=>tryI(i+1);document.head.appendChild(s)};tryI(0)})}
+function p2pClose(){try{if(P2P.peer)P2P.peer.destroy()}catch(e){}P2P.peer=null;P2P.conns.clear();P2P.table={};P2P.hostConn=null;P2P.myId=null}
+function p2pRecv(c,d){if(!d||typeof d!=='object')return;
+ if(P2P.host&&d.t==='p'&&d.d&&typeof d.d==='object'){P2P.table[c.peer]=d.d}
+ else if(!P2P.host&&d.t==='all'&&d.d&&typeof d.d==='object'){const mine=P2P.table[P2P.myId];P2P.table=d.d;if(mine)P2P.table[P2P.myId]=mine;netLobby()}}
+function p2pOpen(code,asHost){p2pClose();const opts=Object.assign({debug:0},window.__peerOpts||{}),hid='skyarena-'+code,pr=asHost?new Peer(hid,opts):new Peer(opts);P2P.peer=pr;P2P.host=asHost;
+ return new Promise((res,rej)=>{let done=false;const fin=(e)=>{if(done)return;done=true;clearTimeout(to);e?rej(e):res()};const to=setTimeout(()=>fin('timeout'),15000);
+  pr.on('open',id=>{P2P.myId=id;NET.me=id;if(asHost){fin()}else{const c=pr.connect(hid,{serialization:'json'});P2P.hostConn=c;c.on('open',()=>fin());c.on('data',d=>p2pRecv(c,d));c.on('close',()=>{P2P.table={};P2P.hostConn=null;netLobby();if(!NET.on)onStat('방장과 연결이 끊겼어요.')});c.on('error',()=>{})}});
+  pr.on('connection',c=>{if(!asHost){c.close();return}c.on('open',()=>P2P.conns.set(c.peer,c));c.on('data',d=>p2pRecv(c,d));c.on('close',()=>{P2P.conns.delete(c.peer);delete P2P.table[c.peer];netLobby()});c.on('error',()=>{})});
+  pr.on('error',e=>{const t=(e&&e.type)||String(e);if(!done)fin(t);else if(t!=='peer-unavailable')onStat('연결 문제: '+t)});
+  pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}})})}
+function p2pSend(o){if(!P2P.myId)return;P2P.table[P2P.myId]=o;
+ if(P2P.host){const msg={t:'all',d:P2P.table};for(const c of P2P.conns.values())if(c.open)try{c.send(msg)}catch(e){}}
+ else if(P2P.hostConn&&P2P.hostConn.open)try{P2P.hostConn.send({t:'p',d:o})}catch(e){}}
+(async()=>{try{if(window.claude&&window.claude.use){const r=await window.claude.use('room');if(!r)NET.roomFailed=true;if(r){NET.rm=r;r.onPeers(()=>netLobby(),e=>{NET.rm=null;onStat('온라인 연결이 끊겼어요.')})}}}catch(e){NET.roomFailed=true}onStat()})();
+function netPeers(){let ps;if(NET.rm)ps=NET.rm.peers();else if(P2P.myId)ps=Object.keys(P2P.table).map(k=>({peer:k,isMe:k===P2P.myId,sameTab:k===P2P.myId,kind:'viewer',presence:P2P.table[k]||{}}));else return[];const me=ps.find(p=>p.isMe&&p.sameTab);if(me)NET.me=me.peer;return NET.code?ps.filter(p=>p.presence&&p.presence.code===NET.code&&p.kind==='viewer'):[]}
+const hostOf=ps=>{if(p2pOn()){const h='skyarena-'+NET.code;return ps.some(p=>p.peer===h)?h:null}return ps.map(p=>p.peer).sort()[0]};
+async function netEnter(code,make){code=String(code||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,6);if(!code){onStat('방 코드를 넣어 주세요.');return}
+ if(!NET.rm&&window.claude&&window.claude.use&&!NET.roomFailed){onStat('claude.ai 연결을 기다리는 중이에요. 잠시 뒤 다시 눌러 주세요.');return}
+ if(!NET.rm){if(NET.busy)return;NET.busy=true;NET.code='';onStat('연결하는 중…');try{await loadPeerJS();await p2pOpen(code,!!make)}catch(e){NET.busy=false;p2pClose();const t=String(e);
+   onStat(t==='lib'?'온라인 연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.':t==='unavailable-id'?'이미 있는 방 코드예요. 방을 다시 만들어 주세요.':t==='peer-unavailable'?'그 방을 찾을 수 없어요. 방 코드를 확인해 주세요.':t==='browser-incompatible'?'이 브라우저에서는 온라인 연결을 할 수 없어요.':'연결하지 못했어요 ('+t+'). 잠시 뒤 다시 해 보세요.');return}NET.busy=false}
  NET.code=code;try{localStorage.setItem('skyNick',nick())}catch(e){}$('oncodev').textContent=code;$('onroom').hidden=false;netSend();netLobby();onStat('')}
-function netLeave(){NET.code='';NET.on=false;$('onroom').hidden=true;if(NET.rm)NET.rm.presence({code:null,g:null,x:null,hits:null}).catch(()=>{});onStat()}
+function netLeave(){NET.code='';NET.on=false;$('onroom').hidden=true;if(NET.rm)NET.rm.presence({code:null,g:null,x:null,hits:null}).catch(()=>{});p2pClose();onStat()}
 function netLobby(){if(!NET.code||$('online').hidden&&!NET.on)return;const ps=netPeers();const h=hostOf(ps);
  const col=t=>ps.filter(p=>(p.presence.tm||'A')===t).map(p=>{const s=document.createElement('div');s.textContent=(p.peer===h?'👑 ':'')+(p.presence.nm||'플레이어')+(p.isMe&&p.sameTab?' (나)':'')+(p.presence.st==='game'?' · 게임 중':'');return s});
  for(const t of['A','B']){const el=$('ont'+t);el.innerHTML='';col(t).forEach(x=>el.appendChild(x))}
@@ -1704,18 +1725,18 @@ function netFollow(g){const mine=NET.myT==='A'?[g.sc[0]|0,g.sc[1]|0]:[g.sc[1]|0,
  if(g.rnd>round&&(g.st==='pick'||g.st==='count'||g.st==='fight')){sc=mine;round=g.rnd-1;nextRound();return}
  if(g.rnd===round&&g.st==='roundEnd'&&(state==='fight'||state==='count')){const w=mine[0]>sc[0]?0:mine[1]>sc[1]?1:-1;sc=[mine[0]-(w===0?1:0),mine[1]-(w===1?1:0)];endRound(w);endT=99}
  if(g.st==='over'&&state!=='over'&&state!=='menu'){sc=mine;matchOver()}}
-function netSend(){if(!NET.rm||!NET.code)return;const o={code:NET.code,nm:nick(),tm:NET.tm,st:NET.on?'game':'lobby'};
+function netSend(){if(!NET.code||!NET.rm&&!P2P.myId)return;const o={code:NET.code,nm:nick(),tm:NET.tm,st:NET.on?'game':'lobby'};
  if(NET.on&&P){Object.assign(o,{mid:NET.mid,rnd:round,x:+P.pos.x.toFixed(2),y:+P.pos.y.toFixed(2),z:+P.pos.z.toFixed(2),yw:+P.yaw.toFixed(3),pt:+P.pitch.toFixed(3),sl:P.slot,ch:+P.ch.toFixed(2),hp:Math.round(P.hp*10)/10,al:P.alive,lo:[P.lo.p|0,P.lo.s|0,P.lo.m|0,P.lo.u|0],mf:P.shots||0,ut:P.utl||null,ab:[P.alts||0,P.deflT>0?1:0,P.rushT>0?1:0,P.heavyT>0?1:0],gb:P.gbMode>0?1:0,sp:P.lsp||null,kn:P.swings||0,hits:NET.hits.map(h=>h.slice(0,7)),kb:!P.alive&&killer&&killer.peer?[killer.peer,(P.lastHit&&P.lastHit.w)||'',0]:null});
   if(NET.host){const st=state==='pause'?pausedFrom:state,gs=NET.myT==='A'?[sc[0],sc[1]]:[sc[1],sc[0]];o.g={...NET.g,rnd:round,st,sc:gs}}else o.g=null}
  else Object.assign(o,{g:null,x:null,hits:null,mid:null});
- NET.rm.presence(o).catch(()=>{})}
-function netTick(dt){NET.frame++;if(!NET.rm||!NET.code)return;const ps=netPeers();
+ if(NET.rm)NET.rm.presence(o).catch(()=>{});else p2pSend(o)}
+function netTick(dt){NET.frame++;if(!NET.code)return;const ps=netPeers();
  if(!NET.on){for(const p of ps){const g=p.presence.g;if(g&&g.mid&&g.mid!==NET.lastMid&&p.peer===hostOf(ps)&&Array.isArray(g.order)&&g.order.some(o=>o[0]===NET.me)&&g.st!=='over'){startOnline(g,p.peer);break}}}
  else{for(const f of FS)if(f.remote){const p=ps.find(q=>q.peer===f.peer);if(!p){if(f.alive&&live()){f.alive=false;f.hp=0;feed(null,f,'나감',false)}continue}netApply(f,p.presence,dt)}
   if(NET.client){const h=ps.find(p=>p.peer===NET.hostPeer);if(h&&h.presence.g&&h.presence.g.mid===NET.mid)netFollow(h.presence.g);else if(!h&&state!=='over'&&state!=='menu'){NET.goneT=(NET.goneT||0)+dt;if(NET.goneT>4){NET.goneT=0;banner('','방장이 나갔어요',2);NET.on=false;NET.client=false;toMenu();$('online').hidden=false}}else NET.goneT=0}}
  NET.acc+=dt;if(NET.acc>=.05){NET.acc=0;netSend()}}
 $('onbtn').onclick=()=>{$('online').hidden=false;onStat();netLobby()};$('onback').onclick=()=>{$('online').hidden=true};
-$('onmake').onclick=()=>netEnter(Math.random().toString(36).slice(2,7));$('onjoin').onclick=()=>netEnter($('oncode').value);
+$('onmake').onclick=()=>netEnter(Math.random().toString(36).slice(2,7),true);$('onjoin').onclick=()=>netEnter($('oncode').value);
 $('onA').onclick=()=>{NET.tm='A';netSend()};$('onB').onclick=()=>{NET.tm='B';netSend()};$('onstart').onclick=netStart;$('onleave').onclick=netLeave;
 $('oncopy').onclick=()=>{try{navigator.clipboard.writeText(NET.code).then(()=>onStat('방 코드를 복사했어요.'),()=>{})}catch(e){}};
 try{$('onnick').value=localStorage.getItem('skyNick')||''}catch(e){}
