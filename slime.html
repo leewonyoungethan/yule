@@ -131,7 +131,7 @@ function shelf(){const list=SETS[tab];$('list').innerHTML=list.map((b,i)=>`<butt
 /* 바삭 소리 알갱이를 미리 만들어 두고 섞어서 틀어요: 딱(순간음) + 껍질 울림(짧은 공명 3~6개) + 톡(낮은 몸통) */
 let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
 /* 소리 종류: 왁스 뽀득(둔하고 두툼, 기본) / 얇게 바스락(종이처럼 얇게) / 바삭(밝고 쨍) */
-const SPS={real:{len:[.025,.05],mf:[500,2400],md:[.001,.003],ma:.4,nd:[.0003,.0007],tail:[.012,.025],ta:.07,lp:4500,lp2:7000,hp:.55,low:.08,lf:[110,260],cl:2},
+const SPS={real:{len:[.035,.07],mf:[300,1500],md:[.0025,.006],ma:.6,nd:[.0005,.0011],tail:[.016,.035],ta:.13,lp:3000,lp2:5500,hp:.35,low:.16,lf:[80,190],cl:2,g:3},
   wax:{len:[.016,.04],mf:[1000,3400],md:[.001,.004],ma:.35,nd:[.0006,.0018],tail:[.005,.013],lp:5200,hp:.6,low:.12,cl:3},
   thin:{len:[.02,.05],mf:[3200,9000],md:[.0004,.0018],ma:.08,nd:[.0002,.0006],tail:[.006,.02],lp:14000,hp:.95,low:0,cl:7},
   crisp:{len:[.012,.03],mf:[2800,9000],md:[.0007,.0035],ma:.3,nd:[.0004,.0012],tail:[.003,.01],lp:20000,hp:.85,low:0,cl:2}};
@@ -176,9 +176,10 @@ function link(dest,...n){for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);n[n.l
 function play(buf,x,a,d=0,rate=1){const t=AC.currentTime+d,s=AC.createBufferSource(),gn=AC.createGain();s.buffer=buf;s.playbackRate.value=rate;gn.gain.value=a;s.connect(gn);gn.connect(out(x));s.start(t)}
 let budget=0;
 const isU=()=>SP==='user'&&USER,sparse=()=>SP==='real'||isU();
-function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;const u=isU();play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*(u?rnd(.6,.9):rnd(.5,.85)),d,u?rnd(.94,1.06):rnd(.85,1.2))}
-function snap(x,a=1,d=0){if(!AC)return;const u=isU();play(GRB[Math.random()*GRB.length|0],x,a*(u?.8:.35),d,u?rnd(.97,1.03):rnd(.9,1.15))}
-function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));if(sparse()){const n=Math.round(3+i*14);let t=0;for(let k=0;k<n;k++){crk(x,rnd(.55,1)*Math.min(1,i+.4),t,true);t+=Math.random()<.6?rnd(.012,.035):rnd(.05,.16)}return}const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
+const pg_=()=>(SPS[SP]&&SPS[SP].g)||1;
+function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;const u=isU();a*=pg_();play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*(u?rnd(.6,.9):rnd(.5,.85)),d,u?rnd(.94,1.06):rnd(.85,1.2))}
+function snap(x,a=1,d=0){if(!AC)return;a*=pg_();const u=isU();play(GRB[Math.random()*GRB.length|0],x,a*(u?.8:.35),d,u?rnd(.97,1.03):rnd(.9,1.15))}
+function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));if(sparse()){const n=Math.round(4+i*18);let t=0;for(let k=0;k<n;k++){crk(x,rnd(.55,1)*Math.min(1,i+.4),t,true);t+=Math.random()<.6?rnd(.012,.035):rnd(.05,.16)}return}const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
 function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.2,0,rnd(1.4,1.9))}
 function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(1400,t+.12);f.frequency.exponentialRampToValueAtTime(280,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
   const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.2*i,.2,.005));o.start(t);o.stop(t+.22)}
