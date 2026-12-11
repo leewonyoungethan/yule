@@ -30,10 +30,12 @@ h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0}
 .meter{position:absolute;left:14px;top:14px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:#5e463b;pointer-events:none;background:rgba(255,255,255,.6);padding:6px 12px;border-radius:14px}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);pointer-events:none;text-align:center;padding:20px}
 .msg[hidden]{display:none}
+.sndwarn.toast{bottom:auto;top:64px;height:auto}.toast[hidden],.sndwarn[hidden]{display:none}
 .sndwarn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#35261f;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;pointer-events:none;max-width:calc(100% - 28px);text-align:center}.sndwarn[hidden]{display:none}
 .shelf{margin-top:14px;background:var(--card);border-radius:24px;padding:14px 14px 10px}
 .tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .tabs button{background:transparent;border:2px solid var(--line);color:inherit;font-size:17px}
+.uhint{margin:2px 4px 8px;font-size:13px;opacity:.75;line-height:1.4}
 .snd{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.snd button{min-height:44px;padding:0 14px;border-radius:999px;border:2px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:15px;cursor:pointer}.snd button[aria-pressed=true]{background:#35261f;border-color:#35261f;color:#fff}
 .vol{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
 .vol input{width:140px;accent-color:var(--acc);height:44px}
@@ -56,13 +58,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <canvas id="cv"></canvas>
     <div class="meter"><span id="left">껍질 100%</span><span id="cnt"></span></div>
     <div class="tools"><button id="mute" aria-pressed="false">소리 끄기</button><button id="auto" aria-pressed="false">자동 부수기</button><button id="sweep">조각 치우기</button></div>
+    <div class="sndwarn toast" id="toast" hidden></div>
     <div class="sndwarn" id="sndwarn" hidden>소리가 막혀 있어요. 무음 모드를 끄고 공을 한 번 더 눌러 주세요</div>
     <div class="msg" id="msg">3D 왁뿌볼을 꺼내는 중이에요</div>
   </section>
   <section class="shelf" aria-label="왁뿌볼 진열대">
     <div class="tabs" id="tabs"><button data-t="food" aria-pressed="true">음식 왁뿌볼</button><button data-t="pastel" aria-pressed="false">파스텔 왁뿌볼</button>
-      <span class="snd" id="snd"><button data-s="wax">왁스 뽀득</button><button data-s="thin">얇게 바스락</button><button data-s="crisp">바삭</button></span>
+      <span class="snd" id="snd"><button data-s="wax">왁스 뽀득</button><button data-s="thin">얇게 바스락</button><button data-s="crisp">바삭</button><button data-s="user" id="ubtn">내 소리 넣기</button></span><input type="file" id="ufile" accept="audio/*,video/*" hidden>
       <label class="vol">소리 크기 <input type="range" id="vol" min="0" max="2" step="0.01" value="1"></label></div>
+    <p class="uhint">내 소리 넣기: 왁뿌볼 깨는 영상이나 녹음 파일을 넣으면, 그 안의 바삭 소리만 잘라서 진짜 그 소리로 깨져요. 한 번 넣으면 다음에도 남아요.</p>
     <div class="scroll" id="list"></div>
   </section>
 </div>
@@ -130,8 +134,9 @@ let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
 const SPS={wax:{len:[.016,.04],mf:[1000,3400],md:[.001,.004],ma:.35,nd:[.0006,.0018],tail:[.005,.013],lp:5200,hp:.6,low:.12,cl:3},
   thin:{len:[.02,.05],mf:[3200,9000],md:[.0004,.0018],ma:.08,nd:[.0002,.0006],tail:[.006,.02],lp:14000,hp:.95,low:0,cl:7},
   crisp:{len:[.012,.03],mf:[2800,9000],md:[.0007,.0035],ma:.3,nd:[.0004,.0012],tail:[.003,.01],lp:20000,hp:.85,low:0,cl:2}};
-let SP='wax';try{SP=localStorage.getItem('wakppu-snd')||'wax'}catch(e){}if(!SPS[SP])SP='wax';
-function grain(sr,big){const c=SPS[SP],len=Math.floor(sr*rnd(...c.len)*(big?1.5:1)),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
+let SP='wax';try{SP=localStorage.getItem('wakppu-snd')||'wax'}catch(e){}if(!SPS[SP]&&SP!=='user')SP='wax';
+let USER=null;
+function grain(sr,big){const c=SPS[SP]||SPS.wax,len=Math.floor(sr*rnd(...c.len)*(big?1.5:1)),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
   const modes=Array.from({length:2+(Math.random()*3|0)},()=>({f:rnd(...c.mf)*(big?.8:1),dec:rnd(...c.md),a:rnd(.3,1),ph:rnd(0,TAU)}));
   const clicks=[0];for(let k=0;k<(Math.random()*c.cl|0)+(big?2:0);k++)clicks.push(rnd(.001,len/sr*.6));
   const nd=rnd(...c.nd),tail=rnd(...c.tail),lf=rnd(160,320),la=1-Math.exp(-TAU*c.lp/sr);let prev=0,y=0,pk=0;
@@ -143,7 +148,8 @@ function grain(sr,big){const c=SPS[SP],len=Math.floor(sr*rnd(...c.len)*(big?1.5:
     if(c.low)v+=c.low*Math.sin(TAU*lf*t)*Math.exp(-t/.007);
     if(i>len-48)v*=(len-i)/48;d[i]=v;pk=Math.max(pk,Math.abs(v))}
   for(let i=0;i<len;i++)d[i]/=pk;return b}
-function bank(){if(!AC)return;GR=[];GRB=[];for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true))}
+function ubuf(a){const b=AC.createBuffer(1,a.length,USER.sr);b.getChannelData(0).set(a);return b}
+function bank(){if(!AC)return;if(SP==='user'&&USER){GR=USER.small.map(ubuf);GRB=USER.big.map(ubuf);return}GR=[];GRB=[];for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true))}
 const SIL=(()=>{const n=800,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,t)=>{for(let i=0;i<t.length;i++)b[o+i]=t.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);b.fill(128,44);let s='';for(const x of b)s+=String.fromCharCode(x);return'data:audio/wav;base64,'+btoa(s)})();
 let silEl=null,touched=0;
 function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
@@ -168,9 +174,10 @@ function filt(type,f,q){const b=AC.createBiquadFilter();b.type=type;b.frequency.
 function link(dest,...n){for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);n[n.length-1].connect(dest)}
 function play(buf,x,a,d=0,rate=1){const t=AC.currentTime+d,s=AC.createBufferSource(),gn=AC.createGain();s.buffer=buf;s.playbackRate.value=rate;gn.gain.value=a;s.connect(gn);gn.connect(out(x));s.start(t)}
 let budget=0;
-function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*rnd(.5,.85),d,rnd(.85,1.2))}
-function snap(x,a=1,d=0){if(!AC)return;play(GRB[Math.random()*GRB.length|0],x,a*.35,d,rnd(.9,1.15))}
-function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
+const isU=()=>SP==='user'&&USER;
+function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;const u=isU();play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*(u?rnd(.6,.9):rnd(.5,.85)),d,u?rnd(.94,1.06):rnd(.85,1.2))}
+function snap(x,a=1,d=0){if(!AC)return;const u=isU();play(GRB[Math.random()*GRB.length|0],x,a*(u?.8:.35),d,u?rnd(.97,1.03):rnd(.9,1.15))}
+function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));const n=isU()?Math.round(3+i*16):18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
 function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.2,0,rnd(1.4,1.9))}
 function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(1400,t+.12);f.frequency.exponentialRampToValueAtTime(280,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
   const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.2*i,.2,.005));o.start(t);o.stop(t+.22)}
@@ -187,8 +194,43 @@ $('list').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='Arrow
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',muted);$('mute').textContent=muted?'소리 켜기':'소리 끄기';au();setVol()};
 $('vol').oninput=e=>{vol=+e.target.value;au();setVol()};
 const sndUI=()=>{for(const b of $('snd').children)b.setAttribute('aria-pressed',b.dataset.s===SP)};sndUI();
-$('snd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SP=b.dataset.s;try{localStorage.setItem('wakppu-snd',SP)}catch(_){}sndUI();au();bank();burst(SW/2,.5)});
+$('snd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s==='user'&&(!USER||SP==='user')){au();$('ufile').click();return}SP=b.dataset.s;try{localStorage.setItem('wakppu-snd',SP)}catch(_){}sndUI();au();bank();burst(SW/2,.5)});
 shelf();
+$('ufile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)loadUser(f)});
+function note(t,ms){const m=$('toast');m.textContent=t;m.hidden=false;clearTimeout(note.t);if(ms)note.t=setTimeout(()=>m.hidden=true,ms)}
+function uLabel(){$('ubtn').textContent=USER?'내 소리 ('+USER.small.length+')':'내 소리 넣기';$('ubtn').title=USER?'다시 누르면 다른 파일로 바꿔요':''}
+/* 녹음에서 '바삭' 순간들을 찾아 잘라내기 */
+function slice(ab){const sr=ab.sampleRate,N=ab.length,ch=ab.numberOfChannels,x=new Float32Array(N);
+  for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<N;i++)x[i]+=d[i]/ch}
+  const H=Math.max(1,Math.round(sr*.0025)),F=Math.floor(N/H),e=new Float32Array(F);
+  for(let f=0;f<F;f++){let s=0;for(let i=f*H+1;i<(f+1)*H;i++){const h=x[i]-x[i-1];s+=h*h}e[f]=Math.sqrt(s/H)}
+  const so=Float32Array.from(e).sort(),med=so[F>>1]||0,p95=so[Math.floor(F*.95)]||0,floor=Math.max(med*2.2,p95*.25,1e-4);
+  const on=[],gap=Math.round(.03/.0025);
+  for(let f=6;f<F-1;f++){if(e[f]<floor||e[f]<e[f-1]||e[f]<e[f+1])continue;let bg=0;for(let k=f-6;k<f-2;k++)bg+=e[k];bg/=4;
+    if(e[f]<bg*2.2)continue;const last=on[on.length-1];if(last&&f-last.f<gap){if(e[f]>last.s)on[on.length-1]={f,s:e[f]};continue}on.push({f,s:e[f]})}
+  const cut=(st,len)=>{st=Math.max(0,st);len=Math.min(len,N-st);if(len<sr*.01)return null;const g=new Float32Array(len);let pk=0;
+    for(let i=0;i<len;i++){g[i]=x[st+i];pk=Math.max(pk,Math.abs(g[i]))}if(pk<1e-4)return null;
+    const fi=Math.round(sr*.0015),fo=Math.round(len*.45);for(let i=0;i<len;i++){let w=1/pk*.9;if(i<fi)w*=i/fi;if(i>len-fo)w*=Math.pow((len-i)/fo,1.6);g[i]*=w}return g};
+  let small=[],big=[];
+  if(on.length>=6){const top=on.slice().sort((a,b)=>b.s-a.s);
+    for(const o of top.slice(0,90)){const g=cut(o.f*H-Math.round(sr*.004),Math.round(sr*rnd(.07,.11)));if(g)small.push(g)}
+    for(const o of top.slice(0,14)){const g=cut(o.f*H-Math.round(sr*.004),Math.round(sr*.22));if(g)big.push(g)}}
+  else{const L=Math.round(sr*.09),ch2=[];for(let st=0;st+L<N;st+=L){let s=0;for(let i=st;i<st+L;i++)s+=x[i]*x[i];ch2.push({st,s})}
+    ch2.sort((a,b)=>b.s-a.s);for(const c of ch2.slice(0,40)){const g=cut(c.st,L);if(g)small.push(g)}big=small.slice(0,8)}
+  return small.length?{sr,small,big:big.length?big:small.slice(0,6),found:on.length}:null}
+function idb(){return new Promise((ok,no)=>{try{const r=indexedDB.open('wakppu',1);r.onupgradeneeded=()=>r.result.createObjectStore('snd');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}})}
+async function uSave(){try{const db=await idb();db.transaction('snd','readwrite').objectStore('snd').put({sr:USER.sr,small:USER.small,big:USER.big},'user')}catch(e){}}
+async function uLoad(){try{const db=await idb();return await new Promise(ok=>{const r=db.transaction('snd').objectStore('snd').get('user');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>ok(null)})}catch(e){return null}}
+async function loadUser(f){au();if(!AC){note('이 브라우저에서는 소리를 쓸 수 없어요',3000);return}
+  if(f.size>300*1024*1024){note('파일이 너무 커요. 몇 분짜리 짧은 영상으로 넣어 주세요',4000);return}
+  note('소리에서 바삭하는 순간을 찾는 중이에요…');
+  try{const raw=await f.arrayBuffer();const ab=await new Promise((ok,no)=>{const p=AC.decodeAudioData(raw,ok,no);if(p&&p.catch)p.catch(no)});
+    const r=slice(ab);if(!r){note('소리를 찾지 못했어요. 소리가 들어 있는 파일인지 확인해 주세요',4000);return}
+    USER=r;SP='user';try{localStorage.setItem('wakppu-snd','user')}catch(_){}uSave();uLabel();sndUI();bank();burst(SW/2,.5);
+    note('진짜 소리 '+r.small.length+'개를 잘라 왔어요. 공을 눌러 보세요',3000)}
+  catch(e){note('이 파일은 열 수 없어요. mp3, m4a, mp4 파일로 넣어 주세요',4000)}}
+window.__wk=()=>({SP,n:USER&&USER.small.length,b:USER&&USER.big.length,found:USER&&USER.found,gr:GR.length,sr:GR[0]&&GR[0].sampleRate});
+uLoad().then(d=>{if(d&&d.small&&d.small.length){USER=d;uLabel();if(SP==='user'&&AC)bank()}else if(SP==='user'){SP='wax';sndUI()}});
 
 /* ---------- 3D ---------- */
 const T3=window.THREE;
