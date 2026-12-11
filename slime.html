@@ -30,6 +30,7 @@ h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0}
 .meter{position:absolute;left:14px;top:14px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:#5e463b;pointer-events:none;background:rgba(255,255,255,.6);padding:6px 12px;border-radius:14px}
 .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);pointer-events:none;text-align:center;padding:20px}
 .msg[hidden]{display:none}
+.sndwarn{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#35261f;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;pointer-events:none;max-width:calc(100% - 28px);text-align:center}.sndwarn[hidden]{display:none}
 .shelf{margin-top:14px;background:var(--card);border-radius:24px;padding:14px 14px 10px}
 .tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .tabs button{background:transparent;border:2px solid var(--line);color:inherit;font-size:17px}
@@ -55,6 +56,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <canvas id="cv"></canvas>
     <div class="meter"><span id="left">껍질 100%</span><span id="cnt"></span></div>
     <div class="tools"><button id="mute" aria-pressed="false">소리 끄기</button><button id="auto" aria-pressed="false">자동 부수기</button><button id="sweep">조각 치우기</button></div>
+    <div class="sndwarn" id="sndwarn" hidden>소리가 막혀 있어요. 무음 모드를 끄고 공을 한 번 더 눌러 주세요</div>
     <div class="msg" id="msg">3D 왁뿌볼을 꺼내는 중이에요</div>
   </section>
   <section class="shelf" aria-label="왁뿌볼 진열대">
@@ -125,7 +127,7 @@ function shelf(){const list=SETS[tab];$('list').innerHTML=list.map((b,i)=>`<butt
 /* 바삭 소리 알갱이를 미리 만들어 두고 섞어서 틀어요: 딱(순간음) + 껍질 울림(짧은 공명 3~6개) + 톡(낮은 몸통) */
 let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
 /* 소리 종류: 왁스 뽀득(둔하고 두툼, 기본) / 얇게 바스락(종이처럼 얇게) / 바삭(밝고 쨍) */
-const SPS={wax:{len:[.016,.042],mf:[650,2400],md:[.0008,.003],ma:.22,nd:[.0007,.002],tail:[.005,.014],lp:2600,hp:.35,low:.45,cl:2},
+const SPS={wax:{len:[.016,.04],mf:[1000,3400],md:[.001,.004],ma:.35,nd:[.0006,.0018],tail:[.005,.013],lp:5200,hp:.6,low:.12,cl:3},
   thin:{len:[.02,.05],mf:[3200,9000],md:[.0004,.0018],ma:.08,nd:[.0002,.0006],tail:[.006,.02],lp:14000,hp:.95,low:0,cl:7},
   crisp:{len:[.012,.03],mf:[2800,9000],md:[.0007,.0035],ma:.3,nd:[.0004,.0012],tail:[.003,.01],lp:20000,hp:.85,low:0,cl:2}};
 let SP='wax';try{SP=localStorage.getItem('wakppu-snd')||'wax'}catch(e){}if(!SPS[SP])SP='wax';
@@ -142,13 +144,20 @@ function grain(sr,big){const c=SPS[SP],len=Math.floor(sr*rnd(...c.len)*(big?1.5:
     if(i>len-48)v*=(len-i)/48;d[i]=v;pk=Math.max(pk,Math.abs(v))}
   for(let i=0;i<len;i++)d[i]/=pk;return b}
 function bank(){if(!AC)return;GR=[];GRB=[];for(let i=0;i<48;i++)GR.push(grain(AC.sampleRate,false));for(let i=0;i<12;i++)GRB.push(grain(AC.sampleRate,true))}
+const SIL=(()=>{const n=800,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,t)=>{for(let i=0;i<t.length;i++)b[o+i]=t.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);b.fill(128,44);let s='';for(const x of b)s+=String.fromCharCode(x);return'data:audio/wav;base64,'+btoa(s)})();
+let silEl=null,touched=0;
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{if(!silEl){silEl=new Audio(SIL);silEl.loop=true;silEl.setAttribute('playsinline','')}const pr=silEl.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}
+  if(AC){if(AC.state!=='running'){const pr=AC.resume();if(pr&&pr.catch)pr.catch(()=>{})}try{const s=AC.createBufferSource();s.buffer=AC.createBuffer(1,1,AC.sampleRate);s.connect(AC.destination);s.start(0)}catch(e){}}}
+for(const ev of['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(ev,()=>{touched=touched||performance.now();au();unlock()},{capture:true,passive:true});
+setInterval(()=>{const bad=touched&&performance.now()-touched>1200&&!muted&&(!AC||AC.state!=='running');document.getElementById('sndwarn').hidden=!bad},700);
 function au(){
-  if(AC){if(AC.state==='suspended')AC.resume();return}
+  if(AC){if(AC.state!=='running'){const pr=AC.resume();if(pr&&pr.catch)pr.catch(()=>{})}return}
   try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();
-  const mk=AC.createGain();mk.gain.value=2.4;const cp=AC.createDynamicsCompressor();cp.threshold.value=-16;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.86;cp.connect(pg);pg.connect(AC.destination);
+  const mk=AC.createGain();mk.gain.value=3;const cp=AC.createDynamicsCompressor();cp.threshold.value=-16;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.95;cp.connect(pg);pg.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-  bank();
+  bank();unlock();
 }
 function setVol(){if(MG)MG.gain.setTargetAtTime(muted?0:vol,AC.currentTime,.03)}
 let SW=800;
@@ -163,7 +172,7 @@ function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;play(GR[Math.
 function snap(x,a=1,d=0){if(!AC)return;play(GRB[Math.random()*GRB.length|0],x,a*.35,d,rnd(.9,1.15))}
 function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
 function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.2,0,rnd(1.4,1.9))}
-function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(800,t+.12);f.frequency.exponentialRampToValueAtTime(160,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
+function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(1400,t+.12);f.frequency.exponentialRampToValueAtTime(280,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
   const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.2*i,.2,.005));o.start(t);o.stop(t+.22)}
 function plop(d=0,a=.25){if(!AC)return;const t=AC.currentTime+d,o=AC.createOscillator(),f=rnd(500,900);o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*2.2,t+.04);link(MG,o,env(t,a,.07,.003));o.start(t);o.stop(t+.09)}
 function gloop(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator();o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(260,t+.18);link(MG,o,env(t,.5,.35,.01));o.start(t);o.stop(t+.4);link(MG,nz(t,.5),filt('lowpass',600,1),env(t,.45,.45,.02));for(let k=0;k<6;k++)plop(rnd(.05,.6))}
