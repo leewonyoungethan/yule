@@ -64,7 +64,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   </section>
   <section class="shelf" aria-label="왁뿌볼 진열대">
     <div class="tabs" id="tabs"><button data-t="food" aria-pressed="true">음식 왁뿌볼</button><button data-t="pastel" aria-pressed="false">파스텔 왁뿌볼</button>
-      <span class="snd" id="snd"><button data-s="wax">왁스 뽀득</button><button data-s="thin">얇게 바스락</button><button data-s="crisp">바삭</button><button data-s="user" id="ubtn">내 소리 넣기</button></span><input type="file" id="ufile" accept="audio/*,video/*" hidden>
+      <span class="snd" id="snd"><button data-s="real">진짜 왁뿌</button><button data-s="wax">왁스 뽀득</button><button data-s="thin">얇게 바스락</button><button data-s="crisp">바삭</button><button data-s="user" id="ubtn">내 소리 넣기</button></span><input type="file" id="ufile" accept="audio/*,video/*" hidden>
       <label class="vol">소리 크기 <input type="range" id="vol" min="0" max="2" step="0.01" value="1"></label></div>
     <p class="uhint">내 소리 넣기: 왁뿌볼 깨는 영상이나 녹음 파일을 넣으면, 그 안의 바삭 소리만 잘라서 진짜 그 소리로 깨져요. 한 번 넣으면 다음에도 남아요.</p>
     <div class="scroll" id="list"></div>
@@ -131,19 +131,20 @@ function shelf(){const list=SETS[tab];$('list').innerHTML=list.map((b,i)=>`<butt
 /* 바삭 소리 알갱이를 미리 만들어 두고 섞어서 틀어요: 딱(순간음) + 껍질 울림(짧은 공명 3~6개) + 톡(낮은 몸통) */
 let AC=null,MG,NB,vol=1,muted=false,hasPan=false,GR=[],GRB=[];
 /* 소리 종류: 왁스 뽀득(둔하고 두툼, 기본) / 얇게 바스락(종이처럼 얇게) / 바삭(밝고 쨍) */
-const SPS={wax:{len:[.016,.04],mf:[1000,3400],md:[.001,.004],ma:.35,nd:[.0006,.0018],tail:[.005,.013],lp:5200,hp:.6,low:.12,cl:3},
+const SPS={real:{len:[.025,.05],mf:[500,2400],md:[.001,.003],ma:.4,nd:[.0003,.0007],tail:[.012,.025],ta:.07,lp:4500,lp2:7000,hp:.55,low:.08,lf:[110,260],cl:2},
+  wax:{len:[.016,.04],mf:[1000,3400],md:[.001,.004],ma:.35,nd:[.0006,.0018],tail:[.005,.013],lp:5200,hp:.6,low:.12,cl:3},
   thin:{len:[.02,.05],mf:[3200,9000],md:[.0004,.0018],ma:.08,nd:[.0002,.0006],tail:[.006,.02],lp:14000,hp:.95,low:0,cl:7},
   crisp:{len:[.012,.03],mf:[2800,9000],md:[.0007,.0035],ma:.3,nd:[.0004,.0012],tail:[.003,.01],lp:20000,hp:.85,low:0,cl:2}};
-let SP='wax';try{SP=localStorage.getItem('wakppu-snd')||'wax'}catch(e){}if(!SPS[SP]&&SP!=='user')SP='wax';
+let SP='real';try{SP=localStorage.getItem('wakppu-snd2')||'real'}catch(e){}if(!SPS[SP]&&SP!=='user')SP='real';
 let USER=null;
 function grain(sr,big){const c=SPS[SP]||SPS.wax,len=Math.floor(sr*rnd(...c.len)*(big?1.5:1)),b=AC.createBuffer(1,len,sr),d=b.getChannelData(0);
   const modes=Array.from({length:2+(Math.random()*3|0)},()=>({f:rnd(...c.mf)*(big?.8:1),dec:rnd(...c.md),a:rnd(.3,1),ph:rnd(0,TAU)}));
   const clicks=[0];for(let k=0;k<(Math.random()*c.cl|0)+(big?2:0);k++)clicks.push(rnd(.001,len/sr*.6));
-  const nd=rnd(...c.nd),tail=rnd(...c.tail),lf=rnd(160,320),la=1-Math.exp(-TAU*c.lp/sr);let prev=0,y=0,pk=0;
+  const nd=rnd(...c.nd),tail=rnd(...c.tail),lf=rnd(...(c.lf||[160,320])),la=1-Math.exp(-TAU*c.lp/sr),lb=c.lp2?1-Math.exp(-TAU*c.lp2/sr):1;let prev=0,y=0,y2=0,pk=0;
   for(let i=0;i<len;i++){const t=i/sr;let n=0;
     for(const k of clicks){const u=t-k;if(u>=0)n+=(Math.random()*2-1)*Math.exp(-u/nd)*(k?rnd(.3,.7):.7)}
-    n+=(Math.random()*2-1)*.4*Math.exp(-t/tail);
-    const h=n-prev*c.hp;prev=n;y+=la*(h-y);let v=y;
+    n+=(Math.random()*2-1)*(c.ta||.4)*Math.exp(-t/tail);
+    const h=n-prev*c.hp;prev=n;y+=la*(h-y);y2+=lb*(y-y2);let v=y2;
     for(const m of modes)v+=m.a*c.ma*Math.sin(TAU*m.f*t+m.ph)*Math.exp(-t/m.dec);
     if(c.low)v+=c.low*Math.sin(TAU*lf*t)*Math.exp(-t/.007);
     if(i>len-48)v*=(len-i)/48;d[i]=v;pk=Math.max(pk,Math.abs(v))}
@@ -161,7 +162,7 @@ function au(){
   if(AC){if(AC.state!=='running'){const pr=AC.resume();if(pr&&pr.catch)pr.catch(()=>{})}return}
   try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   hasPan=!!AC.createStereoPanner;MG=AC.createGain();setVol();
-  const mk=AC.createGain();mk.gain.value=3;const cp=AC.createDynamicsCompressor();cp.threshold.value=-16;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.95;cp.connect(pg);pg.connect(AC.destination);
+  const mk=AC.createGain();mk.gain.value=3;const cp=AC.createDynamicsCompressor();cp.threshold.value=-16;cp.knee.value=6;cp.ratio.value=8;cp.attack.value=.002;cp.release.value=.1;MG.connect(mk);mk.connect(cp);const pg=AC.createGain();pg.gain.value=.95;cp.connect(pg);const ws=AC.createWaveShaper(),cv=new Float32Array(2049);for(let i=0;i<2049;i++){const x=i/1024-1,m=Math.abs(x);cv[i]=m<.7?x:Math.sign(x)*(.7+.28*Math.tanh((m-.7)/.28))}ws.curve=cv;pg.connect(ws);ws.connect(AC.destination);
   NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   bank();unlock();
 }
@@ -174,10 +175,10 @@ function filt(type,f,q){const b=AC.createBiquadFilter();b.type=type;b.frequency.
 function link(dest,...n){for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);n[n.length-1].connect(dest)}
 function play(buf,x,a,d=0,rate=1){const t=AC.currentTime+d,s=AC.createBufferSource(),gn=AC.createGain();s.buffer=buf;s.playbackRate.value=rate;gn.gain.value=a;s.connect(gn);gn.connect(out(x));s.start(t)}
 let budget=0;
-const isU=()=>SP==='user'&&USER;
+const isU=()=>SP==='user'&&USER,sparse=()=>SP==='real'||isU();
 function crk(x,a=1,d=0,force){if(!AC||(!force&&budget--<=0))return;const u=isU();play(GR[Math.random()*GR.length|0],x+rnd(-40,40),a*(u?rnd(.6,.9):rnd(.5,.85)),d,u?rnd(.94,1.06):rnd(.85,1.2))}
 function snap(x,a=1,d=0){if(!AC)return;const u=isU();play(GRB[Math.random()*GRB.length|0],x,a*(u?.8:.35),d,u?rnd(.97,1.03):rnd(.9,1.15))}
-function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));const n=isU()?Math.round(3+i*16):18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
+function burst(x,i){if(!AC)return;snap(x,Math.min(1,.5+i*.6));if(sparse()){const n=Math.round(3+i*14);let t=0;for(let k=0;k<n;k++){crk(x,rnd(.55,1)*Math.min(1,i+.4),t,true);t+=Math.random()<.6?rnd(.012,.035):rnd(.05,.16)}return}const n=18+i*70;for(let k=0;k<n;k++)crk(x,rnd(.5,1)*Math.min(1,i+.35),Math.min(.7,-Math.log(1-Math.random()*.99)*.1*(1+i)),true)}
 function tick(x,a=.5){if(!AC||budget--<=0)return;play(GR[Math.random()*GR.length|0],x,a*.2,0,rnd(1.4,1.9))}
 function squish(x,i){if(!AC)return;const t=AC.currentTime,f=filt('lowpass',200,1.6);f.frequency.setValueAtTime(300,t);f.frequency.exponentialRampToValueAtTime(1400,t+.12);f.frequency.exponentialRampToValueAtTime(280,t+.35);link(out(x),nz(t,.45),f,env(t,.45*i,.38,.02));
   const o=AC.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(70,t+.15);link(out(x),o,env(t,.2*i,.2,.005));o.start(t);o.stop(t+.22)}
@@ -194,7 +195,7 @@ $('list').addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='Arrow
 $('mute').onclick=()=>{muted=!muted;$('mute').setAttribute('aria-pressed',muted);$('mute').textContent=muted?'소리 켜기':'소리 끄기';au();setVol()};
 $('vol').oninput=e=>{vol=+e.target.value;au();setVol()};
 const sndUI=()=>{for(const b of $('snd').children)b.setAttribute('aria-pressed',b.dataset.s===SP)};sndUI();
-$('snd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s==='user'&&(!USER||SP==='user')){au();$('ufile').click();return}SP=b.dataset.s;try{localStorage.setItem('wakppu-snd',SP)}catch(_){}sndUI();au();bank();burst(SW/2,.5)});
+$('snd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s==='user'&&(!USER||SP==='user')){au();$('ufile').click();return}SP=b.dataset.s;try{localStorage.setItem('wakppu-snd2',SP)}catch(_){}sndUI();au();bank();burst(SW/2,.5)});
 shelf();
 $('ufile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)loadUser(f)});
 function note(t,ms){const m=$('toast');m.textContent=t;m.hidden=false;clearTimeout(note.t);if(ms)note.t=setTimeout(()=>m.hidden=true,ms)}
@@ -226,11 +227,11 @@ async function loadUser(f){au();if(!AC){note('이 브라우저에서는 소리�
   note('소리에서 바삭하는 순간을 찾는 중이에요…');
   try{const raw=await f.arrayBuffer();const ab=await new Promise((ok,no)=>{const p=AC.decodeAudioData(raw,ok,no);if(p&&p.catch)p.catch(no)});
     const r=slice(ab);if(!r){note('소리를 찾지 못했어요. 소리가 들어 있는 파일인지 확인해 주세요',4000);return}
-    USER=r;SP='user';try{localStorage.setItem('wakppu-snd','user')}catch(_){}uSave();uLabel();sndUI();bank();burst(SW/2,.5);
+    USER=r;SP='user';try{localStorage.setItem('wakppu-snd2','user')}catch(_){}uSave();uLabel();sndUI();bank();burst(SW/2,.5);
     note('진짜 소리 '+r.small.length+'개를 잘라 왔어요. 공을 눌러 보세요',3000)}
   catch(e){note('이 파일은 열 수 없어요. mp3, m4a, mp4 파일로 넣어 주세요',4000)}}
 window.__wk=()=>({SP,n:USER&&USER.small.length,b:USER&&USER.big.length,found:USER&&USER.found,gr:GR.length,sr:GR[0]&&GR[0].sampleRate});
-uLoad().then(d=>{if(d&&d.small&&d.small.length){USER=d;uLabel();if(SP==='user'&&AC)bank()}else if(SP==='user'){SP='wax';sndUI()}});
+uLoad().then(d=>{if(d&&d.small&&d.small.length){USER=d;uLabel();if(SP==='user'&&AC)bank()}else if(SP==='user'){SP='real';sndUI()}});
 
 /* ---------- 3D ---------- */
 const T3=window.THREE;
