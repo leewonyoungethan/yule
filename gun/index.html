@@ -296,7 +296,7 @@ const PRI=[
  {id:'shotgun',n:'산탄총',t:'펌프',dmg:8,dmgF:4.5,crit:12,critF:4.5,r0:3,r1:12,pel:10,rof:1.43,mag:7,rl:.48,hip:.085,ads:.065,mv:1,rec:.05,zoom:1.15,k:'shotgun',rt:'shell',pref:5,pump:1,desc:'10발 산탄, 한 알 8(머리 12). 가까울수록 세요.'},
  {id:'smg',n:'퍼마프로스트',t:'2점사 · 둔화',dmg:14,dmgF:7,crit:17.5,critF:7,r0:12,r1:24,burst:2,rof:16.7,bcd:.15,auto:1,mag:24,rl:1.9,hip:.02,ads:.012,mv:1,rec:.007,zoom:1.25,k:'smg',rt:'mag',slow:1,pref:10,desc:'2발씩 쏘는 얼음 기관단총. 맞은 적이 느려져요.'},
  {id:'minigun',n:'미니건',t:'예열 자동',dmg:8,dmgF:5,crit:10,critF:5,r0:15,r1:45,rof:20,mag:300,rl:4.2,hip:.05,ads:.035,auto:1,mv:.75,rec:.004,zoom:1.2,k:'minigun',rt:'belt',spin:1,pref:15,desc:'오래 예열한 뒤 0.05초마다 한 발. 이동 -25%, 조준 중 -50%.'},
- {id:'gl',n:'유탄발사기',t:'곡사 폭발',dmg:45,crit:90,rof:1.67,mag:6,rl:.42,hip:.01,ads:.006,mv:1,rec:.05,zoom:1.2,k:'gl',rt:'shell',proj:'gren',splash:3.5,kb:10,alt:'bounce',pref:14,desc:'45, 직격 90. 우클릭: 잘 튀는 유탄을 던져요.'},
+ {id:'gl',n:'유탄발사기',t:'곡사 폭발',dmg:45,crit:90,rof:1.67,mag:6,rl:.42,hip:.01,ads:.006,mv:1,rec:.05,zoom:1.2,k:'gl',rt:'shell',proj:'gren',splash:3.5,kb:10,alt:'bounce',pref:14,desc:'45, 직격 90. 닿는 즉시 폭발. 우클릭: 잘 튀는 유탄을 던져요.'},
  {id:'rpg',n:'로켓발사기',t:'폭발',dmg:50,crit:100,rof:1,mag:1,rl:1.04,hip:.008,ads:.003,mv:.85,rec:.08,zoom:1.25,k:'rpg',rt:'single',proj:'rocket',splash:4.8,kb:15,pref:16,desc:'폭발 50, 직격 100. 발밑에 쏘면 로켓 점프.'},
  {id:'bow',n:'활',t:'우클릭 당기기',dmg:30,crit:60,rof:4,mag:1,rl:.19,hip:0,ads:0,mv:1.05,rec:.03,zoom:1.6,k:'bow',rt:'bow',proj:'arrow',charge:1.8,dj:1,pref:24,desc:'우클릭으로 당기고 좌클릭으로 쏴요. 100→125→150→200%(30~60, 머리 2배). 2단 점프.'},
  {id:'xbow',n:'석궁',t:'볼트 발사',dmg:37.5,crit:75,rof:1,mag:1,rl:1.15,hip:0,ads:0,mv:1.05,rec:.04,zoom:2,k:'xbow',rt:'xbow',proj:'arrow',pref:26,desc:'허리로 쏴도 정확해요. 몸 37.5, 머리 75.'},
@@ -1171,7 +1171,7 @@ function updProj(dt){updPortals(dt);
    p.m.position.copy(p.pos);p.m.rotation.x+=dt*8;p.m.rotation.z+=dt*5;if(p.k==='gren')PUF.emit(p.pos.x,p.pos.y,p.pos.z,1,0x9a9080,.2,.4,0,.2);
    if(p.det&&p.id==='satchel'){explode(p.pos,4.2,p.stuck?130:100,p.owner,null,16,'사첼');done=true}
    else if((hit||p.det)&&p.id==='wstone'){warpTo(p.owner,p.pos);done=true}
-   else if(p.k==='gren'){if(p.t>=(p.bouncy?2:1.6)){explode(p.pos,p.d.splash,p.d.dmg,p.owner,null,p.d.kb,p.d.n);done=true}}
+   else if(p.k==='gren'){if((hit&&!p.bouncy)||p.t>=(p.bouncy?2:1.6)){explode(p.pos,p.d.splash,p.d.dmg,p.owner,null,p.d.kb,p.d.n);done=true}}
    else if(hit&&p.id==='molo'){fireArea(p.pos,p.owner);done=true}
    else if(p.t>=p.fuse){if(p.id==='gren')explode(p.pos,5.5,120,p.owner,null,12,'수류탄');else if(p.id==='flash')flashBang(p.pos);else if(p.id==='smoke')smoke(p.pos);done=true}
    if((p.t>6&&!p.stuck&&p.id!=='satchel')||p.pos.y<-40)done=true}
